@@ -1,0 +1,23 @@
+pitchMul
+            PUSH    BC
+            LD      HL, 0
+            LD      B, 1
+            CALL    .bits
+            SAMPLE_OUTPUT_FASTCALL
+            LD      B, 4
+            CALL    .bits
+            SAMPLE_OUTPUT_FASTCALL
+            LD      B, 3
+            CALL    .bits
+            POP     BC
+            DJNZ    .out
+            ADD     HL, DE
+.out        SAMPLE_OUTPUT_FASTCALL
+            RET
+.bits       SRL     C
+            JR      NC, .half
+            ADD     HL, DE
+.half       SRL     H
+            RR      L
+            DJNZ    .bits
+            RET

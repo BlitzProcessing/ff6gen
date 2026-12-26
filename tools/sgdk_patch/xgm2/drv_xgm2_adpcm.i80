@@ -1,0 +1,113 @@
+ADPCM_TPAGE         EQU     PCM2_VARS+5
+
+            macro adpcmMix
+            LD      A, (DE)
+            ADD     (HL)
+            JP      PO, .ok
+            SBC     A
+            XOR     $7F
+.ok         XOR     $80
+            LD      (DE), A
+            INC     E
+            endm
+
+            macro ovlMix
+            LD      A, (DE)
+            ADD     (HL)
+            CALL    PE, ovlClip
+            XOR     $80
+            LD      (DE), A
+            INC     E
+            endm
+
+            macro adpcmFetch
+            LD      A, (BC)
+            INC     C
+            LD      L, A
+            endm
+
+adpcmFunc
+            BIT     1, C
+            JR      Z, .mixed
+            PUSH    HL
+            PUSH    DE
+            LD      C, 0
+            CALL    fillConstFunc
+            POP     DE
+            POP     HL
+.mixed
+            LD      A, L
+            OR      A
+            JR      NZ, .going
+            LD      A, H
+            OR      $80
+            LD      (ADPCM_TPAGE), A
+            INC     H
+            INC     H
+.going
+            RES     0, L
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            CALL    srcSetBankFunc
+            LD      B, H
+            LD      C, L
+            LD      A, IYL
+            BIT     6, A
+            LD      A, (ADPCM_TPAGE)
+            LD      H, A
+            JP      Z, ovlFull
+.half
+            LD      IYL, 16
+.half_loop
+            sampleOutputNoIntDirectFast
+            adpcmFetch
+            adpcmMix
+            adpcmMix
+            INC     H
+            adpcmMix
+            adpcmMix
+            DEC     H
+            DEC     IYL
+            JP      NZ, .half_loop
+
+.done
+            CALL    sampleOutputNoIntDirectFunc
+            LD      A, C
+            OR      A
+            JR      NZ, .same_page
+            INC     B
+.same_page
+            INC     A
+            LD      L, A
+            LD      A, B
+            AND     $7F
+            LD      H, A
+            EX      AF, AF'
+            OR      H
+            LD      H, A
+            XOR     A
+            RET
+
+.full8
+            LD      IYL, 8
+.full
+            sampleOutputNoIntDirectFast
+            adpcmFetch
+            adpcmMix
+            INC     H
+            adpcmMix
+            adpcmFetch
+            adpcmMix
+            DEC     H
+            adpcmMix
+            sampleOutputNoIntDirectFast
+            adpcmFetch
+            adpcmMix
+            INC     H
+            adpcmMix
+            adpcmFetch
+            adpcmMix
+            DEC     H
+            adpcmMix
+            DEC     IYL
+            JP      NZ, .full
+            JP      .done

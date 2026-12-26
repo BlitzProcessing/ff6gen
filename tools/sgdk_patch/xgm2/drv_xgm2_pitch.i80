@@ -1,0 +1,217 @@
+FMCom_pitchPCM0
+            CALL    pitchCmdHead
+            readCmdBuf
+            LD      (PITCH_LEN_ARG), A
+            LD      HL, 0
+            LD      (PITCH_LOOP_LEN), HL
+            JP      FMCom_playPCM0_go
+
+pitchCmdHead
+            LD      (PITCH_SMOOTH), A
+            AND     $FC
+            EX      AF, AF'
+            readCmdBuf
+            LD      (PITCH_ARG), A
+            RET
+
+FMCom_loopPCM0
+            CALL    pitchCmdHead
+            readCmdBuf
+            LD      (PITCH_LOOP_END), A
+            readCmdBuf
+            LD      (PITCH_LOOP_END+1), A
+            readCmdBuf
+            LD      (PITCH_LOOP_LEN), A
+            readCmdBuf
+            LD      (PITCH_LOOP_LEN+1), A
+            LD      A, $FF
+            LD      (PITCH_LEN_ARG), A
+            JP      FMCom_playPCM0_go
+
+pitchLoopStart
+            LD      HL, (PITCH_LOOP_LEN)
+            LD      A, H
+            OR      L
+            RET     Z
+            LD      HL, (PCM_ADDR)
+            LD      A, (PITCH_LOOP_END)
+            ADD     L
+            LD      (PITCH_LOOP_END), A
+            LD      A, (PITCH_LOOP_END+1)
+            ADC     H
+            LD      (PITCH_LOOP_END+1), A
+            RET
+
+pitchFunc
+            LD      A, C
+            LD      (PCM_MODE), A
+            CALL    sampleOutputNoIntSafeFunc
+
+            LD      A, H
+            AND     $80
+            LD      (PITCH_B15), A
+            LD      A, H
+            RLA
+            LD      A, IXH
+            RLA
+            CALL    setBankForPCM
+            SET     7, H
+
+            EX      DE, HL
+            LD      A, (PITCH_STEP)
+            LD      IYH, A
+            LD      A, (PITCH_FRAC)
+            EX      AF, AF'
+            LD      A, (CUR_PAGE)
+            LD      B, A
+            LD      IYL, 4
+
+            CALL    sampleOutputNoIntSafeFunc
+
+            LD      A, (PITCH_SMOOTH)
+            BIT     1, A
+            JR      Z, .loop
+            LD      A, (MVOL_PAGE)
+            OR      A
+            JP      Z, pitchSmooth
+            LD      A, (PITCH_TPAGE)
+            OR      A
+            JP      NZ, pitchSmooth
+            PUSH    IX
+            JP      pitchVoice
+
+.loop
+            sampleOutputNoIntDirectFast
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s0
+            INC     DE
+.s0         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s1
+            INC     DE
+.s1         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s2
+            INC     DE
+.s2         EX      AF, AF'
+            NOP
+            NOP
+            sampleOutputNoIntDirectFast
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s3
+            INC     DE
+.s3         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s4
+            INC     DE
+.s4         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s5
+            INC     DE
+.s5         EX      AF, AF'
+            NOP
+            NOP
+            sampleOutputNoIntDirectFast
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s6
+            INC     DE
+.s6         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s7
+            INC     DE
+.s7         EX      AF, AF'
+            CALL    wait46_func
+            wait10
+            DEC     IYL
+            JP      NZ, .loop
+pitchLoopDone
+
+            EX      AF, AF'
+            LD      (PITCH_FRAC), A
+            EX      DE, HL
+            RES     7, H
+            LD      A, (PITCH_B15)
+            OR      H
+            LD      H, A
+            LD      DE, (PITCH_LOOP_LEN)
+            LD      A, D
+            OR      E
+            JR      Z, .noloop
+            CALL    sampleOutputNoIntSafeFunc
+            PUSH    HL
+            LD      BC, (PITCH_LOOP_END)
+            OR      A
+            SBC     HL, BC
+            POP     HL
+            JR      C, .noloop
+            SBC     HL, DE
+.noloop
+            LD      A, (PCM_MODE)
+            BIT     2, A
+            RET     Z
+            CALL    blockDest
+            JP      unsignFunc

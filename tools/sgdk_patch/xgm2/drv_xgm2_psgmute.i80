@@ -1,0 +1,66 @@
+psgMuteTest
+            LD      H, A
+            AND     $60
+            RLCA
+            RLCA
+            RLCA
+            ADD     PSG_MUTE_T&$FF
+            LD      L, A
+            LD      A, H
+            LD      H, PSG_MUTE_T>>8
+            BIT     0, (HL)
+            RET     NZ
+            LD      (PSG_LAST), A
+            RET
+
+psgPortHL
+            CALL    psgMuteTest
+            LD      HL, PSGPORT
+            RET     Z
+            LD      HL, PSG_DUMMY
+            RET
+
+psgWrite
+            CALL    psgMuteTest
+            RET     NZ
+            LD      (PSGPORT), A
+            RET
+
+psgMuteAll
+            LD      A, $9F
+            CALL    psgWrite
+            LD      A, $BF
+            CALL    psgWrite
+            LD      A, $DF
+            CALL    psgWrite
+            LD      A, $FF
+            JP      psgWrite
+
+psgUpdAll
+            PUSH    BC
+            LD      BC, PSG_STATE_ENV
+.l          LD      A, (BC)
+            ADD     E
+            CP      $10
+            JR      C, .ok
+            LD      A, $F
+.ok         LD      H, A
+            LD      A, C
+            SUB     PSG_STATE_ENV&$FF
+            RRCA
+            RRCA
+            RRCA
+            OR      $90
+            OR      H
+            CALL    psgWrite
+            INC     C
+            LD      A, C
+            CP      (PSG_STATE_ENV&$FF)+4
+            JR      NZ, .l
+            POP     BC
+            RET
+
+            BLOCK   SID_TABLE+$1EE-$
+PSG_MUTE_T  DB      0, 0, 0, 0
+PSG_LAST    DB      0
+PSG_DUMMY   DB      0

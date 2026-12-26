@@ -1,0 +1,38 @@
+pitchStart
+            XOR     A
+            LD      (PITCH_FRAC), A
+            LD      HL, PITCH_ARG
+            LD      A, (HL)
+            LD      (HL), 0
+            LD      (PITCH_STEP), A
+            OR      A
+            RET     Z
+            LD      A, (PITCH_LEN_ARG)
+            LD      L, A
+            LD      H, 0
+            BIT     7, L
+            JR      Z, .units2
+            RES     7, L
+            ADD     HL, HL
+            ADD     HL, HL
+            ADD     HL, HL
+.units2     ADD     HL, HL
+            LD      (PCM_LEN), HL
+            JP      pitchLoopStart
+
+pcmStoppedFunc
+            LD      A, C
+            AND     6
+            CP      6
+            JR      NZ, .not_alone
+            LD      C, $80
+            JP      fillConstFunc
+.not_alone
+            BIT     1, C
+            JR      Z, .not_first
+            LD      C, 0
+            JP      fillConstFunc
+.not_first
+            BIT     2, C
+            RET     Z
+            JP      unsignFunc

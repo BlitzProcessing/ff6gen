@@ -1,0 +1,207 @@
+fillFunc
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            fillPCMBuffer
+
+fillHSFunc
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            fillPCMBufferHS
+
+mixUnsignFunc
+            mixUnsignPCMBuffer
+
+mixUnsignHSFunc
+            mixUnsignPCMBufferHS
+
+            macro fillUnsign1
+
+            LD      A, (HL)
+            ADD     C
+            LD      (DE), A
+            INC     E
+            INC     L
+
+            endm
+
+            macro fillUnsign1HS
+
+            LD      A, (HL)
+            ADD     C
+            LD      (DE), A
+            INC     E
+            LD      (DE), A
+            INC     E
+            INC     L
+
+            endm
+
+            macro srcNextBlock
+
+            LD      A, L
+            OR      A
+            JR      NZ, .same_H
+
+            INC     H
+
+.same_H
+            LD      A, H
+            OR      L
+            JP      NZ, .same_bank
+
+            EX      AF, AF'
+            ADD     $80
+            JR      NZ, .reset_H
+
+            INC     IXH
+
+.reset_H
+            LD      H, A
+            JP      .end
+
+.same_bank
+            RES     7, H
+            EX      AF, AF'
+            OR      H
+            LD      H, A
+.end
+            endm
+
+            macro srcSetBank
+
+            LD      A, H
+            AND     $80
+            EX      AF, AF'
+
+            LD      A, H
+            RLA
+            LD      A, IXH
+            RLA
+
+            CALL    setBankForPCM
+            SET     7, H
+
+            endm
+
+fillUnsignFunc
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            CALL    srcSetBankFunc
+            LD      BC, $0A80
+
+.loop
+            sampleOutputNoIntDirect
+            fillUnsign1
+            fillUnsign1
+            fillUnsign1
+            fillUnsign1
+            fillUnsign1
+            fillUnsign1
+            wait14
+            DJNZ    .loop
+
+            CALL    sampleOutputNoIntDirectFunc
+            fillUnsign1
+            fillUnsign1
+            fillUnsign1
+            fillUnsign1
+            JP      srcNextBlockFunc
+
+fillUnsignHSFunc
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            CALL    srcSetBankFunc
+            LD      BC, $0880
+
+.loop
+            sampleOutputNoIntDirect
+            fillUnsign1HS
+            fillUnsign1HS
+            fillUnsign1HS
+            fillUnsign1HS
+            CALL    wait27_func
+            DJNZ    .loop
+
+            sampleOutputNoIntDirect
+            JP      srcNextBlockFunc
+
+fillConstFunc
+            LD      B, 4
+
+            CALL    sampleOutputNoIntSafeFunc
+            JP      .first
+
+.loop
+            sampleOutputNoIntDirect
+
+.first
+            LD      A, C
+            clearPCM8
+            clearPCM8
+
+            wait7
+            DJNZ    .loop
+
+            CALL    sampleOutputNoIntDirectFunc
+            RET
+
+unsignFunc
+            unsignPCMBuffer
+            RET
+
+volFunc
+            LD      A, C
+            LD      IYH, A
+            JP      mixVolFunc
+
+pcmMuteChk
+            LD      L, A
+            LD      A, ($018F)
+            RRCA
+            JP      C, FM_nextFrame_loop
+            EX      AF, AF'
+            LD      H, A
+            EX      AF, AF'
+            BIT     0, H
+            JR      Z, .play0
+            LD      A, (PCM1_ARG)
+            BIT     5, A
+            JR      NZ, .play1
+            LD      A, (STATUS)
+            LD      H, A
+            LD      A, (COMMAND)
+            OR      H
+            AND     STAT_PCM1_MSK
+            JP      NZ, FM_nextFrame_loop
+.play1      LD      A, L
+            LD      HL, PCM_SLOT_ARG+1
+            JR      .slot
+.play0      RRCA
+            JP      C, FM_nextFrame_loop
+            LD      A, L
+            LD      HL, PCM_SLOT_ARG
+.slot       LD      (HL), A
+            AND     $3F
+            JP      FM_playPCM.mute_ret
+
+srcNextBlockFunc
+            LD      A, L
+            OR      A
+            JR      NZ, srcBankEndFunc
+            INC     H
+srcBankEndFunc
+            LD      A, H
+            OR      L
+            JP      NZ, .same_bank
+            EX      AF, AF'
+            ADD     $80
+            JR      NZ, .reset_H
+            INC     IXH
+.reset_H    LD      H, A
+            RET
+
+.same_bank  RES     7, H
+            EX      AF, AF'
+            OR      H
+            LD      H, A
+            RET
+
+srcSetBankFunc
+            srcSetBank
+            RET

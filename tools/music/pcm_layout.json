@@ -1,0 +1,500 @@
+{
+ "aria_di_mezzo_caraterre": {
+  "layout": {
+   "VOICE_ALTO": 0
+  },
+  "mix": []
+ },
+ "battle_theme": {
+  "layout": {
+   "CRASH_CYMBAL": 1,
+   "HIHAT_CLOSED": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 0,
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": [
+   [
+    "HIHAT_CLOSED",
+    "KICK_DRUM"
+   ],
+   [
+    "HIHAT_CLOSED",
+    "SNARE_ACOUSTIC"
+   ],
+   [
+    "HIHAT_OPEN",
+    "KICK_DRUM"
+   ]
+  ]
+ },
+ "blackjack": {
+  "layout": {
+   "HIHAT_CLOSED": 0,
+   "HIHAT_OPEN": 1,
+   "KICK_DRUM": 0,
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": [
+   [
+    "HIHAT_CLOSED",
+    "KICK_DRUM"
+   ],
+   [
+    "HIHAT_CLOSED",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "cranes_rising": {
+  "layout": {
+   "DEVIL_SFX_2": 1
+  },
+  "mix": []
+ },
+ "cyan": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SLEIGH_BELLS": 0
+  },
+  "mix": []
+ },
+ "day_after": {
+  "layout": {
+   "KICK_DRUM": 0,
+   "SHAKER": 0
+  },
+  "mix": [
+   [
+    "KICK_DRUM",
+    "SHAKER"
+   ]
+  ]
+ },
+ "decisive_battle": {
+  "layout": {
+   "CRASH_CYMBAL": 1,
+   "HIHAT_CLOSED": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 0,
+   "SNARE_ELECTRIC": 0
+  },
+  "mix": [
+   [
+    "HIHAT_CLOSED",
+    "KICK_DRUM"
+   ],
+   [
+    "HIHAT_CLOSED",
+    "SNARE_ELECTRIC"
+   ],
+   [
+    "HIHAT_OPEN",
+    "KICK_DRUM"
+   ],
+   [
+    "HIHAT_OPEN",
+    "SNARE_ELECTRIC"
+   ]
+  ]
+ },
+ "devils_lab": {
+  "layout": {
+   "DEVIL_SFX_1": 0,
+   "DEVIL_SFX_2": 0,
+   "KICK_DRUM": 0,
+   "SNARE_ELECTRIC": 0
+  },
+  "mix": [
+   [
+    "DEVIL_SFX_1",
+    "SNARE_ELECTRIC"
+   ],
+   [
+    "DEVIL_SFX_2",
+    "KICK_DRUM"
+   ]
+  ]
+ },
+ "figaro": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1
+  },
+  "mix": []
+ },
+ "gestahl": {
+  "layout": {
+   "TIMPANI": 0,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": []
+ },
+ "grand_finale_2": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "huh": {
+  "layout": {
+   "TOM_TOM": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 0,
+   "LAUGH": 1,
+   "RATCHET": 0,
+   "SHAKER": 0,
+   "SLEIGH_BELLS": 0,
+   "SNARE_ACOUSTIC": 0,
+   "WOOD_BLOCK": 0
+  },
+  "mix": []
+ },
+ "johnny_c_bad": {
+  "layout": {
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": []
+ },
+ "kefka": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "locke": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "metamorphosis": {
+  "layout": {
+   "TOM_TOM": 0,
+   "CRASH_CYMBAL": 1,
+   "KICK_DRUM": 0,
+   "SNARE_ELECTRIC": 0
+  },
+  "mix": []
+ },
+ "mog": {
+  "layout": {
+   "HIHAT_CLOSED": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 1,
+   "SNARE_ELECTRIC": 0
+  },
+  "mix": []
+ },
+ "mt_kolts": {
+  "layout": {
+   "TOM_TOM": 0
+  },
+  "mix": []
+ },
+ "narshe": {
+  "layout": {
+   "BREATH": 1,
+   "FOOTSTEP": 0
+  },
+  "mix": []
+ },
+ "opening_3": {
+  "layout": {
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": []
+ },
+ "overture_1": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "overture_2": {
+  "layout": {
+   "VOICE_BARITONE": 0
+  },
+  "mix": []
+ },
+ "overture_3": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": []
+ },
+ "phantom_train": {
+  "layout": {
+   "HIHAT_CLOSED": 0
+  },
+  "mix": []
+ },
+ "returners": {
+  "layout": {
+   "CRASH_CYMBAL": 0,
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": []
+ },
+ "save_them": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "setzer": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "shadow": {
+  "layout": {
+   "HIHAT_CLOSED": 1,
+   "HIHAT_OPEN": 0,
+   "JEWS_HARP": 0,
+   "KICK_DRUM": 0,
+   "RIMSHOT": 0,
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": []
+ },
+ "slam_shuffle": {
+  "layout": {
+   "HIHAT_CLOSED": 0,
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": []
+ },
+ "strago": {
+  "layout": {
+   "COWBELL": 0,
+   "FINGER_SNAP": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 0,
+   "WOOD_BLOCK": 0
+  },
+  "mix": []
+ },
+ "techno_de_chocobo": {
+  "layout": {
+   "CHOCOBO_1": 0,
+   "CHOCOBO_2": 0,
+   "CHOCOBO_3": 0,
+   "HIHAT_CLOSED": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 1,
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": [
+   [
+    "CHOCOBO_1",
+    "HIHAT_CLOSED"
+   ],
+   [
+    "CHOCOBO_2",
+    "HIHAT_CLOSED"
+   ],
+   [
+    "CHOCOBO_3",
+    "HIHAT_CLOSED"
+   ],
+   [
+    "HIHAT_CLOSED",
+    "HIHAT_CLOSED"
+   ],
+   [
+    "HIHAT_OPEN",
+    "HIHAT_OPEN"
+   ],
+   [
+    "HIHAT_OPEN",
+    "SNARE_ACOUSTIC"
+   ],
+   [
+    "HIHAT_CLOSED",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "terra": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "the_unforgiven": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "troops_march_on": {
+  "layout": {
+   "TIMPANI": 0,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": []
+ },
+ "under_martial_law": {
+  "layout": {
+   "HIHAT_CLOSED": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 0
+  },
+  "mix": [
+   [
+    "HIHAT_CLOSED",
+    "KICK_DRUM"
+   ]
+  ]
+ },
+ "veldt": {
+  "layout": {
+   "TOM_TOM": 0,
+   "BONGO": 1,
+   "COWBELL": 1,
+   "KICK_DRUM": 1,
+   "RATCHET": 1
+  },
+  "mix": [
+   [
+    "BONGO",
+    "COWBELL"
+   ],
+   [
+    "BONGO",
+    "KICK_DRUM"
+   ],
+   [
+    "BONGO",
+    "RATCHET"
+   ],
+   [
+    "COWBELL",
+    "KICK_DRUM"
+   ],
+   [
+    "COWBELL",
+    "RATCHET"
+   ],
+   [
+    "KICK_DRUM",
+    "RATCHET"
+   ]
+  ]
+ },
+ "victory_fanfare": {
+  "layout": {
+   "HIHAT_CLOSED": 0,
+   "HIHAT_OPEN": 0,
+   "KICK_DRUM": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "KICK_DRUM",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "wedding_waltz_1": {
+  "layout": {
+   "SNARE_ACOUSTIC": 0
+  },
+  "mix": []
+ },
+ "wedding_waltz_2": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ },
+ "wedding_waltz_3": {
+  "layout": {
+   "VOICE_BARITONE": 0,
+   "VOICE_TENOR": 0,
+   "VOICE_ALTO": 0
+  },
+  "mix": []
+ },
+ "wedding_waltz_4": {
+  "layout": {
+   "TIMPANI": 0,
+   "CRASH_CYMBAL": 1,
+   "SNARE_ACOUSTIC": 1
+  },
+  "mix": [
+   [
+    "CRASH_CYMBAL",
+    "SNARE_ACOUSTIC"
+   ]
+  ]
+ }
+}

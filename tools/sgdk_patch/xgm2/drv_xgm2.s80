@@ -1,0 +1,720 @@
+; eXtended Genesis Music v2.0 (XGM) Z80 driver - Stephane Dallongeville @2023
+
+            INCLUDE "z80_def.i80"
+
+YMPORT_BASE_H       EQU     $40
+YMPORT_BASE_L       EQU     $00
+
+CMD_PCM_SFT         EQU     0
+CMD_PCM0_SFT        EQU     0
+CMD_PCM1_SFT        EQU     1
+CMD_PCM2_SFT        EQU     2
+CMD_RESUME_SFT      EQU     3
+CMD_PLAY_SFT        EQU     4
+CMD_PAUSE_SFT       EQU     5
+CMD_SET_VOL_FM_SFT  EQU     6
+CMD_SET_VOL_PSG_SFT EQU     7
+
+CMD_PCM0_MSK        EQU     1 << CMD_PCM0_SFT
+CMD_PCM1_MSK        EQU     1 << CMD_PCM1_SFT
+CMD_PCM2_MSK        EQU     1 << CMD_PCM2_SFT
+CMD_RESUME_MSK      EQU     1 << CMD_RESUME_SFT
+CMD_PLAY_MSK        EQU     1 << CMD_PLAY_SFT
+CMD_PAUSE_MSK       EQU     1 << CMD_PAUSE_SFT
+CMD_SET_VOL_FM_MSK  EQU     1 << CMD_SET_VOL_FM_SFT
+CMD_SET_VOL_PSG_MSK EQU     1 << CMD_SET_VOL_PSG_SFT
+
+STAT_PCM_SFT        EQU     0
+STAT_PCM0_SFT       EQU     0
+STAT_PCM1_SFT       EQU     1
+STAT_PCM2_SFT       EQU     2
+STAT_PLAY_SFT       EQU     4
+STAT_READY_SFT      EQU     7
+
+STAT_PCM0_MSK       EQU     1 << STAT_PCM0_SFT
+STAT_PCM1_MSK       EQU     1 << STAT_PCM1_SFT
+STAT_PCM2_MSK       EQU     1 << STAT_PCM2_SFT
+STAT_PLAY_MSK       EQU     1 << STAT_PLAY_SFT
+STAT_READY_MSK      EQU     1 << STAT_READY_SFT
+
+STAT_READY          EQU     STAT_READY_MSK
+
+PLAY_ARG_FM_ADDR    EQU     PARAMS+$00
+PLAY_ARG_PSG_ADDR   EQU     PARAMS+$02
+PLAY_ARG_LOOP       EQU     PARAMS+$04
+
+PCM_ARG             EQU     PARAMS+$05
+PCM0_ARG            EQU     PARAMS+$05
+PCM1_ARG            EQU     PARAMS+$06
+PCM2_ARG            EQU     PARAMS+$07
+
+FM_ARG_VOLUME       EQU     PARAMS+$08
+PSG_ARG_VOLUME      EQU     PARAMS+$09
+
+TEMPO_ARG_INC_FRAC  EQU     PARAMS+$0A
+TEMPO_ARG_INC       EQU     PARAMS+$0B
+
+VARS                EQU     $0110
+
+FM0_STATE           EQU     VARS+$00
+FM1_STATE           EQU     VARS+$80
+
+FM_STATE_H          EQU     (FM0_STATE >> 8)
+FM_STATE_L          EQU     (FM0_STATE & $FF)
+FM0_STATE_H         EQU     (FM0_STATE >> 8)
+FM0_STATE_L         EQU     (FM0_STATE & $FF)
+FM1_STATE_H         EQU     (FM1_STATE >> 8)
+FM1_STATE_L         EQU     (FM1_STATE & $FF)
+
+FM_STATE_LEN        EQU     $48
+
+FM_STATE_CH_FREQ    EQU     $00
+FM_STATE_CH2_FREQ   EQU     $08
+FM_STATE_CH_ALGO    EQU     $10
+FM_STATE_CH_PAN     EQU     $14
+FM_STATE_OP_TL      EQU     $18
+FM_STATE_OP_SLRR    EQU     $28
+FM_STATE_OP_ATT     EQU     $38
+
+ACCESS_CMD          EQU     0
+ACCESS_PCM_ARG      EQU     1
+ACCESS_WR_TIME      EQU     2
+ACCESS_RD_TEMPO     EQU     3
+
+ACCESS              EQU     VARS+$50
+IN_DMA              EQU     VARS+$51
+
+REMAINING_LOOP      EQU     VARS+$52
+PENDING_FRAME_FRAC  EQU     VARS+$53
+PENDING_FRAME       EQU     VARS+$54
+ELAPSED_FRAME       EQU     VARS+$55
+MISSED_FRAME        EQU     VARS+$58
+
+DAC_ENABLE          EQU     VARS+$59
+FM_ATT              EQU     VARS+$5A
+PSG_ATT             EQU     VARS+$5B
+
+STREAM_START_ADDR   EQU     $00
+STREAM_CUR_ADDR     EQU     $02
+STREAM_BUF_RD_POS   EQU     $06
+STREAM_BUF_WR_POS   EQU     $07
+STREAM_WAIT_FRAME   EQU     $08
+
+FM_STREAM_VARS      EQU     VARS+$5C
+PSG_STREAM_VARS     EQU     VARS+$66
+
+FM_START_ADDR       EQU     (FM_STREAM_VARS + STREAM_START_ADDR)
+FM_CUR_ADDR         EQU     (FM_STREAM_VARS + STREAM_CUR_ADDR)
+FM_BUF_RD_POS       EQU     (FM_STREAM_VARS + STREAM_BUF_RD_POS)
+FM_BUF_WR_POS       EQU     (FM_STREAM_VARS + STREAM_BUF_WR_POS)
+FM_WAIT_FRAME       EQU     (FM_STREAM_VARS + STREAM_WAIT_FRAME)
+
+PSG_START_ADDR      EQU     (PSG_STREAM_VARS + STREAM_START_ADDR)
+PSG_CUR_ADDR        EQU     (PSG_STREAM_VARS + STREAM_CUR_ADDR)
+PSG_BUF_RD_POS      EQU     (PSG_STREAM_VARS + STREAM_BUF_RD_POS)
+PSG_BUF_WR_POS      EQU     (PSG_STREAM_VARS + STREAM_BUF_WR_POS)
+PSG_WAIT_FRAME      EQU     (PSG_STREAM_VARS + STREAM_WAIT_FRAME)
+
+PSG_STATE_FREQ      EQU     VARS+$70
+PSG_STATE_ENV       EQU     VARS+$78
+
+PSG_MUTE_REQ_SFT    EQU     0
+PSG_UNMUTE_REQ_SFT  EQU     1
+
+PSG_CMD_REQUEST     EQU     VARS+$7C
+PCM_MASK            EQU     VARS+$7E
+MVOL_PAGE           EQU     VARS+$7D
+
+PITCH_ARG           EQU     VARS+$C8
+PITCH_LEN_ARG       EQU     VARS+$C9
+PITCH_STEP          EQU     VARS+$CA
+PITCH_FRAC          EQU     VARS+$CB
+PITCH_B15           EQU     VARS+$CC
+PITCH_LOOP_LEN      EQU     VARS+$CD
+NOISE_RAW           EQU     VARS+$CF
+PITCH_SMOOTH        EQU     VARS+$D7
+PITCH_TPAGE         EQU     VARS+$EF
+PITCH_LOOP_END      EQU     VARS+$DE
+
+PITCH_REFR          EQU     FM0_STATE+FM_STATE_CH2_FREQ+0
+PITCH_MBOX          EQU     FM0_STATE+FM_STATE_CH2_FREQ+1
+PITCH_ON            EQU     FM1_STATE+FM_STATE_CH2_FREQ+0
+PITCH_KF            EQU     PITCH_ON+1
+PITCH_KP            EQU     PITCH_ON+3
+
+PCM_VARS           EQU     VARS+$D0
+
+PCM_ADDR_OFF        EQU     $00
+PCM_LEN_OFF         EQU     $03
+PCM_PRIO_EXT_OFF    EQU     $05
+
+PCM_ADDR            EQU     (PCM_VARS + PCM_ADDR_OFF)
+PCM_LEN             EQU     (PCM_VARS + PCM_LEN_OFF)
+PCM_PRIO_EXT        EQU     (PCM_VARS + PCM_PRIO_EXT_OFF)
+
+PCM0_VARS           EQU     PCM_VARS+0
+PCM1_VARS           EQU     PCM_VARS+8
+PCM2_VARS           EQU     PCM_VARS+16
+PCM_SLOT_ARG        EQU     PCM2_VARS+0
+PCM_SLOT            EQU     PCM2_VARS+2
+CUR_PAGE            EQU     PCM2_VARS+4
+SLOT_PAGE_BASE      EQU     $15
+
+PCM0_ADDR           EQU     (PCM0_VARS + PCM_ADDR_OFF)
+PCM0_LEN            EQU     (PCM0_VARS + PCM_LEN_OFF)
+PCM0_PRIO_EXT       EQU     (PCM0_VARS + PCM_PRIO_EXT_OFF)
+PCM1_ADDR           EQU     (PCM1_VARS + PCM_ADDR_OFF)
+PCM1_LEN            EQU     (PCM1_VARS + PCM_LEN_OFF)
+PCM1_PRIO_EXT       EQU     (PCM1_VARS + PCM_PRIO_EXT_OFF)
+PCM2_ADDR           EQU     (PCM2_VARS + PCM_ADDR_OFF)
+PCM2_LEN            EQU     (PCM2_VARS + PCM_LEN_OFF)
+PCM2_PRIO_EXT       EQU     (PCM2_VARS + PCM_PRIO_EXT_OFF)
+
+PCM_MODE            EQU     PCM_VARS+6
+PCM_WRITE_POS       EQU     VARS+$E8
+DAC_ENABLED_CNT     EQU     VARS+$E9
+BANK_SAVE           EQU     VARS+$EA
+
+IDLE_TIME           EQU     VARS+$EB
+DMA_WAIT_TIME       EQU     VARS+$EC
+IDLE_TIME_TMP       EQU     VARS+$ED
+DMA_WAIT_TIME_TMP   EQU     VARS+$EE
+
+DEBUG0              EQU     FM0_STATE+$48
+DEBUG1              EQU     FM1_STATE+$48
+
+PCM_SAMPLE_IND      EQU     (DEBUG0 + $00)
+PLAYED_SAMPLES      EQU     (DEBUG0 + $01)
+FRAME_COUNT         EQU     (DEBUG0 + $02)
+XGM2_PROCESS_TIME   EQU     (DEBUG1 + $00)
+
+PCM_BUFFER_H        EQU     $19
+FM_COM_BUFFER_H     EQU     $1A
+PSG_COM_BUFFER_H    EQU     $1B
+SID_TABLE_H         EQU     $1C
+FM_JUMP_TABLE_H     EQU     $1E
+MVOL_TABLE_H        EQU     $18
+
+PCM_BUFFER          EQU     (PCM_BUFFER_H << 8)
+FM_COM_BUFFER       EQU     (FM_COM_BUFFER_H << 8)
+PSG_COM_BUFFER      EQU     (PSG_COM_BUFFER_H << 8)
+SID_TABLE           EQU     (SID_TABLE_H << 8)
+NOISE_CODE          EQU     SID_TABLE+$100
+FM_JUMP_TABLE       EQU     (FM_JUMP_TABLE_H << 8)
+
+STACK               EQU     $100
+
+PCM_ADDR_ARG        EQU     SID_TABLE+$1F4
+PCM_LEN_ARG         EQU     SID_TABLE+$1F6
+PCM0_ADDR_ARG       EQU     SID_TABLE+$1F4
+PCM0_LEN_ARG        EQU     SID_TABLE+$1F6
+PCM1_ADDR_ARG       EQU     SID_TABLE+$1F8
+PCM1_LEN_ARG        EQU     SID_TABLE+$1FA
+PCM2_ADDR_ARG       EQU     SID_TABLE+$1FC
+PCM2_LEN_ARG        EQU     SID_TABLE+$1FE
+
+            DEFINE SAMPLE_OUTPUT_FASTCALL           RST $8
+            DEFINE SAMPLE_OUTPUT_NOINT_FASTCALL     RST $20
+
+OVL_IMAGE           EQU     0
+
+            INCLUDE "z80_mac.i80"
+
+            INCLUDE "drv_xgm2_mac.i80"
+            INCLUDE "drv_xgm2_pcm_mac.i80"
+            INCLUDE "drv_xgm2_ym_mac.i80"
+            INCLUDE "drv_xgm2_psg_mac.i80"
+            INCLUDE "drv_xgm2_chan.i80"
+
+            ORG     $0000
+
+init
+            DI
+            JP      start
+
+OVL_REQ
+            DB      0
+OVL_IMG
+            DB      0
+
+            BLOCK   $0008-$
+
+sampleOutputFunc
+
+            sampleOutput
+
+            RET
+
+blockDest
+            LD      A, (PCM_WRITE_POS)
+            LD      E, A
+            LD      D, PCM_BUFFER_H
+            RET
+
+            BLOCK   $0020-$
+
+sampleOutputNoIntFunc
+
+            sampleOutputNoInt
+
+            RET
+
+FMCom_null
+            JP      FMCom_null
+
+            BLOCK   $0038-$
+
+interrupt
+
+            DI
+
+            PUSH    AF
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            PUSH    BC
+            PUSH    DE
+            PUSH    HL
+            PUSH    IX
+            PUSH    IY
+            EX      AF, AF'
+            PUSH    AF
+
+            LD      HL, (FRAME_COUNT)
+            INC     HL
+            LD      (FRAME_COUNT), HL
+
+            EXX
+            LD      A, C
+            EXX
+            LD      D, A
+
+            LD      HL, PCM_SAMPLE_IND
+            SUB     (HL)
+            LD      (HL), D
+            LD      (PLAYED_SAMPLES), A
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            XOR     A
+            LD      HL, DMA_WAIT_TIME_TMP
+
+            LD      B, (HL)
+            LD      (HL), A
+
+            DEC     L
+            LD      C, (HL)
+            LD      (HL), A
+
+            DEC     L
+            LD      (HL), B
+            DEC     L
+            LD      (HL), C
+
+            LD      A, (STATUS)
+            AND     STAT_PLAY_MSK
+            JP      Z, .not_playing
+
+            LD      HL, ACCESS
+            SET     ACCESS_RD_TEMPO, (HL)
+            LD      BC, (TEMPO_ARG_INC_FRAC)
+            RES     ACCESS_RD_TEMPO, (HL)
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            LD      HL, (PENDING_FRAME_FRAC)
+            ADD     HL, BC
+            LD      (PENDING_FRAME_FRAC), HL
+
+            LD      A, H
+            OR      A
+            JP      Z, .not_playing
+
+            isPCMLessThan 120
+            JP      NC, .playing
+
+.cannot_play
+            LD      HL, MISSED_FRAME
+            INC     (HL)
+
+.not_playing
+            SAMPLE_OUTPUT_FASTCALL
+
+            CALL    process68KCommands_noPSG
+            CALL    waitDMA
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            CALL    process68KCommands_PSG
+
+            JP      .fill_buffers
+
+.playing
+            SAMPLE_OUTPUT_FASTCALL
+
+            CALL    pitchFrame
+            CALL    process68KCommands_noPSG
+
+            LD      HL, PENDING_FRAME
+            LD      A, (HL)
+            DEC     A
+            JP      M, .play_reset
+
+            LD      (HL), A
+
+.play_reset
+            EX      AF, AF'
+
+            CALL    waitDMA
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            EX      AF, AF'
+            CALL    P, PSG_nextFrame
+            CALL    process68KCommands_PSG
+
+            JP      .fill_buffers
+
+            BLOCK   $0200-$
+
+.process_music_frames
+            SAMPLE_OUTPUT_FASTCALL
+
+            CALL    pitchFrame
+            CALL    PSG_nextFrame
+
+.fill_buffers
+            LD      A, (STATUS)
+            AND     STAT_PLAY_MSK
+            JP      Z, .done
+
+.check_FM_buffer
+            isFMComBufferEmpty
+            JP      NZ, .check_PSG_buffer
+
+            LD      D, FM_COM_BUFFER_H
+            LD      E, (HL)
+            LD      HL, (FM_CUR_ADDR)
+            LD      A, (FM_CUR_ADDR+2)
+            LD      IXH, A
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            CALL    unpackCmds
+
+            LD      (FM_CUR_ADDR), HL
+            LD      A, IXH
+            LD      (FM_CUR_ADDR+2), A
+            LD      A, E
+            LD      (FM_BUF_WR_POS), A
+
+.check_PSG_buffer
+            isPSGComBufferEmpty
+            JP      NZ, .psg_buffer_ok
+
+            LD      D, PSG_COM_BUFFER_H
+            LD      E, (HL)
+            LD      HL, (PSG_CUR_ADDR)
+            LD      A, (PSG_CUR_ADDR+2)
+            LD      IXH, A
+
+            sampleOutput
+
+            CALL    unpackCmds
+
+            LD      (PSG_CUR_ADDR), HL
+            LD      A, IXH
+            LD      (PSG_CUR_ADDR+2), A
+            LD      A, E
+            LD      (PSG_BUF_WR_POS), A
+
+.psg_buffer_ok
+            EXX
+            LD      A, C
+            EXX
+            LD      D, A
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            LD      HL, PENDING_FRAME
+            DEC     (HL)
+            JP      M, .done_pre
+
+            isPCMLessThan 110
+            JR      C, .done_pre
+
+            JP      .process_music_frames
+
+.done_pre
+            INC     (HL)
+
+.done
+            SAMPLE_OUTPUT_FASTCALL
+
+            LD      A, (BANK_SAVE)
+            setBankFast
+
+.done_fast
+            POP     AF
+            EX      AF, AF'
+            POP     IY
+            LD      A, IXL
+            POP     IX
+            LD      IXL, A
+            POP     HL
+            POP     DE
+            POP     BC
+
+            sampleOutput
+
+            POP     AF
+
+            EI
+            RETI
+
+main_loop
+
+            CALL    ovlSafe
+
+            LD      A, (STATUS)
+            AND     3
+            LD      (PCM_MASK), A
+            JP      NZ, pcm0
+
+            CALL    blockDest
+            LD      C, $80
+            CALL    fillConstFunc
+            JP      PCM_done
+
+pcm0
+            pcmChannel 0
+pcm1
+            pcmChannel 1
+
+PCM_done
+            LD      HL, PCM_WRITE_POS
+            LD      A, (HL)
+            ADD     64
+            LD      (HL), A
+
+            LD      A, (DAC_ENABLED_CNT)
+            OR      A
+            JR      NZ, .force_dac_on
+
+            LD      A, (DAC_ENABLE)
+            JP      .set_dac_enabled
+
+.force_dac_on
+            DEC     A
+            LD      (DAC_ENABLED_CNT), A
+
+            LD      A, $80
+
+.set_dac_enabled
+            LD      HL, YMPORT0
+            LD      (HL), $2B
+            INC     L
+            LD      (HL), A
+
+idle_loop
+            CALL    sampleOutputNoIntSafeFunc
+
+            DI
+            EXX
+            LD      A, C
+            EXX
+            EI
+
+            LD      D, A
+
+            isPCMNotFull
+            JP      C, main_loop
+
+            LD      HL, IDLE_TIME_TMP
+            INC     (HL)
+
+            JP      idle_loop
+
+            INCLUDE "z80_fct.i80"
+
+            INCLUDE "drv_xgm2_fct.i80"
+            INCLUDE "drv_xgm2_pcm_fct.i80"
+            INCLUDE "drv_xgm2_ym_fct.i80"
+            INCLUDE "drv_xgm2_psg_fct.i80"
+            INCLUDE "drv_xgm2_vol.i80"
+            INCLUDE "drv_xgm2_mix.i80"
+            INCLUDE "drv_xgm2_pitch.i80"
+            INCLUDE "drv_xgm2_pitch85.i80"
+            INCLUDE "drv_xgm2_adpcm.i80"
+            INCLUDE "drv_xgm2_ovl.i80"
+
+            BLOCK   (MVOL_TABLE_H << 8)-$
+
+start
+            LD      SP, STACK
+            IM      $01
+
+            XOR     A
+            LD      (STATUS), A
+            LD      (COMMAND), A
+
+            LD      HL, PARAMS
+            LD      A, $00
+            LD      B, $200-PARAMS
+
+cp_loop
+            LD      (HL), A
+            INC     HL
+            DJNZ    cp_loop
+
+            LD      HL, PCM_BUFFER
+            LD      A, $80
+            LD      B, $00
+
+cb_loop
+            LD      (HL), A
+            INC     HL
+            DJNZ    cb_loop
+
+            XOR     A
+            LD      (PCM_WRITE_POS), A
+            LD      BC, PCM_BUFFER+64
+            LD      HL, YMPORT0
+            LD      DE, YMPORT1
+            EXX
+
+            LD      A, 64
+            LD      (PCM_SAMPLE_IND), A
+
+            LD      A, $C0
+            LD      HL, FM0_STATE+FM_STATE_CH_PAN
+
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+
+            LD      HL, FM1_STATE+FM_STATE_CH_PAN
+
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+
+            LD      A, $0F
+            LD      HL, PSG_STATE_ENV
+
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+
+            LD      DE, $24FF
+            CALL    writeYM0
+            LD      DE, $2500
+            CALL    writeYM0
+            LD      DE, $2715
+            CALL    writeYM0
+
+            LD      IXL, $15
+
+            XOR     A
+            LD      (FM_BUF_RD_POS), A
+            LD      (FM_BUF_WR_POS), A
+            LD      (PSG_BUF_RD_POS), A
+            LD      (PSG_BUF_WR_POS), A
+
+            LD      A, 1
+            LD      (TEMPO_ARG_INC), A
+
+            CALL    FM_mute
+            CALL    PSG_mute
+
+            LD      A, STAT_READY
+            LD      (STATUS), A
+            EI
+            JP      main_loop
+
+            BLOCK   PCM_BUFFER-$
+
+            BLOCK   NOISE_CODE-$
+            INCLUDE "drv_xgm2_noise.i80"
+            INCLUDE "drv_xgm2_pitchmul.i80"
+            INCLUDE "drv_xgm2_psgmute.i80"
+            BLOCK   SID_TABLE+$1F4-$
+
+            BLOCK   FM_JUMP_TABLE-$
+
+            DW      FMCom_wait1, FMCom_wait2, FMCom_wait3, FMCom_wait4
+            DW      FMCom_wait5, FMCom_wait6, FMCom_wait7, FMCom_wait8
+            DW      FMCom_wait9, FMCom_wait10, FMCom_wait11, FMCom_wait12
+            DW      FMCom_wait13, FMCom_wait14, FMCom_wait15
+
+            DW      FMCom_waitLong
+
+            DW      FMCom_playPCM0, FMCom_playPCM1, FMCom_null, FMCom_null
+            DW      FMCom_playPCM0_S, FMCom_playPCM1_S, FMCom_null, FMCom_null
+            DW      FMCom_playPCM0_P, FMCom_playPCM1_P, FMCom_null, FMCom_null
+            DW      FMCom_playPCM0_SP, FMCom_playPCM1_SP, FMCom_null, FMCom_null
+
+            INCLUDE "drv_xgm2_jt20.i80"
+            BLOCK   (FM_JUMP_TABLE + $30 * 2) - $
+
+            DW      FMCom_setFreq, FMCom_setFreq, FMCom_setFreq, FMCom_null
+            DW      FMCom_setFreq, FMCom_setFreq, FMCom_setFreq, FMCom_null
+            DW      FMCom_null, FMCom_null, FMCom_null, FMCom_null
+            DW      FMCom_null, FMCom_null, FMCom_null, FMCom_null
+
+            DW      FMCom_key_OFF, FMCom_key_OFF, FMCom_key_OFF, FMCom_null
+            DW      FMCom_key_OFF, FMCom_key_OFF, FMCom_key_OFF, FMCom_null
+            DW      FMCom_key_ON, FMCom_key_ON, FMCom_key_ON, FMCom_null
+            DW      FMCom_key_ON, FMCom_key_ON, FMCom_key_ON, FMCom_null
+
+            DW      FMCom_keySeq_OFFON, FMCom_keySeq_OFFON, FMCom_keySeq_OFFON, FMCom_null
+            DW      FMCom_keySeq_OFFON, FMCom_keySeq_OFFON, FMCom_keySeq_OFFON, FMCom_null
+            DW      FMCom_keySeq_ONOFF, FMCom_keySeq_ONOFF, FMCom_keySeq_ONOFF, FMCom_null
+            DW      FMCom_keySeq_ONOFF, FMCom_keySeq_ONOFF, FMCom_keySeq_ONOFF, FMCom_null
+
+            DW      FMCom_noiseLevel, FMCom_releasePCM0, FMCom_null, FMCom_null
+            DW      FMCom_pitchPCM0, FMCom_stepPCM0, FMCom_loopPCM0, FMCom_pitchPCM0
+            DW      FMCom_noiseLevel, FMCom_releasePCM0, FMCom_null, FMCom_null
+            DW      FMCom_pitchPCM0, FMCom_stepPCM0, FMCom_loopPCM0, FMCom_pitchPCM0
+
+            INCLUDE "drv_xgm2_jt70.i80"
+            BLOCK   (FM_JUMP_TABLE + $90 * 2) - $
+
+            DW      FMCom_setTL_CH0_SL0, FMCom_setTL_CH1_SL0, FMCom_setTL_CH2_SL0, FMCom_null
+            DW      FMCom_setTL_CH0_SL1, FMCom_setTL_CH1_SL1, FMCom_setTL_CH2_SL1, FMCom_null
+            DW      FMCom_setTL_CH0_SL2, FMCom_setTL_CH1_SL2, FMCom_setTL_CH2_SL2, FMCom_null
+            DW      FMCom_setTL_CH0_SL3, FMCom_setTL_CH1_SL3, FMCom_setTL_CH2_SL3, FMCom_null
+
+            INCLUDE "drv_xgm2_jtA0.i80"
+            BLOCK   (FM_JUMP_TABLE + $E0 * 2) - $
+
+            DW      FMCom_setRegs0_N1, FMCom_setRegs0_N2, FMCom_setRegs0_N3, FMCom_setRegs0_N4
+            DW      FMCom_setRegs0_N5, FMCom_setRegs0_N6, FMCom_setRegs0_N7, FMCom_setRegs0_N8
+            DW      FMCom_setRegs1_N1, FMCom_setRegs1_N2, FMCom_setRegs1_N3, FMCom_setRegs1_N4
+            DW      FMCom_setRegs1_N5, FMCom_setRegs1_N6, FMCom_setRegs1_N7, FMCom_setRegs1_N8
+
+            DW      FMCom_frameDelay
+
+            DW      FMCom_null, FMCom_null, FMCom_null
+            DW      FMCom_null, FMCom_null, FMCom_null, FMCom_null
+
+            DW      FMCom_keyAdv
+            DW      FMCom_LFO
+            DW      FMCom_enableCH2SpeMode
+            DW      FMCom_disableCH2SpeMode
+            DW      FMCom_enableDAC
+            DW      FMCom_disableDAC
+
+            DW      FMCom_null
+
+            DW      FMCom_loop
+
+            END

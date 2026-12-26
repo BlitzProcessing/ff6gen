@@ -1,0 +1,186 @@
+{
+ "55": [
+  [
+   "the Y Button",
+   3
+  ]
+ ],
+ "607": [
+  [
+   "the A Button",
+   0
+  ],
+  [
+   "the B Button",
+   1
+  ],
+  [
+   "the X Button",
+   2
+  ]
+ ],
+ "610": [
+  [
+   "the L and R Buttons",
+   4
+  ]
+ ],
+ "611": [
+  [
+   "the X or Y button",
+   5
+  ]
+ ],
+ "612": [
+  [
+   "the L or R Button",
+   6
+  ]
+ ],
+ "616": [
+  [
+   "the A Button",
+   0
+  ]
+ ],
+ "628": [
+  [
+   "the A Button",
+   0
+  ]
+ ],
+ "878": [
+  [
+   "the Y Button",
+   3
+  ]
+ ],
+ "934": [
+  [
+   "Press the A Button, or up on the Control Pad, to go forward.{n}Steer with the Control Pad.{page}",
+   null
+  ],
+  [
+   "the B Button",
+   1
+  ]
+ ],
+ "1315": [
+  [
+   "L/R",
+   8
+  ],
+  [
+   "the A Button",
+   0
+  ],
+  [
+   "the X Button",
+   2
+  ],
+  [
+   "the B Button",
+   1
+  ]
+ ],
+ "1318": [
+  [
+   "the Y Button",
+   9
+  ],
+  [
+   "the L and R Buttons",
+   7
+  ]
+ ],
+ "2615": [
+  [
+   "the Y Button",
+   3
+  ]
+ ],
+ "2963": [
+  [
+   "the Y Button",
+   3
+  ]
+ ],
+ "38": [
+  [
+   "breakthrough! In",
+   "breakthrough!{page}In"
+  ],
+  [
+   "ours alone, to",
+   "ours alone,{page}to"
+  ]
+ ],
+ "618": [
+  [
+   "``Clear''",
+   "{sicon:vanish}``Clear''"
+  ],
+  [
+   "``Imp''",
+   "{sicon:imp}``Imp''"
+  ],
+  [
+   "``Zombie''",
+   "{sicon:zombie}``Zombie''"
+  ],
+  [
+   "``Muddled''",
+   "{sicon:confuse}``Muddled''"
+  ],
+  [
+   "``Psyche''",
+   "{sicon:sleep}``Psyche''"
+  ]
+ ],
+ "620": [
+  [
+   "``Life 3''",
+   "{sicon:reraise}``Life 3''"
+  ],
+  [
+   "``Regen''",
+   "{sicon:regen}``Regen''"
+  ]
+ ],
+ "629": [
+  [
+   "SwdTech",
+   "Bushido"
+  ]
+ ],
+ "770": [
+  [
+   "Tonic",
+   "Potion"
+  ]
+ ],
+ "771": [
+  [
+   "Tonic",
+   "Potion"
+  ]
+ ],
+ "778": [
+  [
+   "Tonic",
+   "Potion"
+  ]
+ ],
+ "791": [
+  [
+   "Tonic",
+   "Potion"
+  ]
+ ],
+ "2611": [
+  [
+   "Fenix Down",
+   "Phoenix Down"
+  ]
+ ]
+}

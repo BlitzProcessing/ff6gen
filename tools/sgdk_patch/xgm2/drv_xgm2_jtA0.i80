@@ -1,0 +1,72 @@
+pcmModeJumps
+            JP      mixUnsignFunc
+            NOP
+            JP      mixUnsignHSFunc
+            NOP
+            JP      fillFunc
+            NOP
+            JP      fillHSFunc
+            NOP
+            JP      mixUnsignFunc
+            NOP
+            JP      mixUnsignHSFunc
+            NOP
+            JP      fillUnsignFunc
+            NOP
+            JP      fillUnsignHSFunc
+            NOP
+            JP      volFunc
+            NOP
+            JP      volFunc
+            NOP
+            JP      volFunc
+            NOP
+            JP      volFunc
+            NOP
+            JP      volFunc
+            NOP
+            JP      volFunc
+            NOP
+            JP      volFunc
+            NOP
+            JP      volFunc
+            NOP
+
+pcmModeCall
+            LD      A, C
+            ADD     A
+            ADD     A
+            ADD     pcmModeJumps & $FF
+            LD      IYL, A
+            LD      IYH, pcmModeJumps >> 8
+            JP      (IY)
+
+pitchSmooth
+            PUSH    IX
+            LD      IXH, 16
+            JP      noiseEntry
+pitchSmoothEnd
+            CALL    sampleOutputNoIntSafeFunc
+            POP     IX
+            JP      pitchLoopDone
+
+FMCom_stepPCM0
+            readCmdBuf
+            LD      HL, PITCH_STEP
+            INC     (HL)
+            DEC     (HL)
+            JR      Z, .none
+            LD      (HL), A
+.none       JP      FM_nextFrame_loop
+
+FMCom_releasePCM0
+            readCmdBuf
+            LD      E, A
+            readCmdBuf
+            LD      D, A
+            LD      HL, (PITCH_LOOP_END)
+            ADD     HL, DE
+            LD      (PITCH_LOOP_END), HL
+            LD      HL, 64
+            LD      (PITCH_LOOP_LEN), HL
+            JP      FM_nextFrame_loop

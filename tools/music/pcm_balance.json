@@ -1,0 +1,737 @@
+{
+ "base": {
+  "BONGO": 0.5593,
+  "BREATH": 0.8867,
+  "CHOCOBO_1": 1.38,
+  "CHOCOBO_2": 1.3738,
+  "CHOCOBO_3": 1.0275,
+  "COWBELL": 1.5687,
+  "CRASH_CYMBAL": 1.2459,
+  "DEVIL_SFX_1": 1.1014,
+  "DEVIL_SFX_2": 1.156,
+  "FINGER_SNAP": 1.2114,
+  "FOOTSTEP": 0.6364,
+  "HIHAT_CLOSED": 1.1743,
+  "HIHAT_OPEN": 0.9757,
+  "JEWS_HARP": 0.4353,
+  "KICK_DRUM": 1.6556,
+  "LAUGH": 0.5125,
+  "RATCHET": 0.6416,
+  "RIMSHOT": 0.8067,
+  "SHAKER": 0.5219,
+  "SLEIGH_BELLS": 0.784,
+  "SNARE_ACOUSTIC": 1.2936,
+  "SNARE_ELECTRIC": 1.7954,
+  "TIMPANI": 1.7514,
+  "TOM_TOM": 1.1511,
+  "VOICE_ALTO": 1.2569,
+  "VOICE_BARITONE": 1.3162,
+  "VOICE_TENOR": 1.0346,
+  "WOOD_BLOCK": 1.5224
+ },
+ "songs": {
+  "aria_di_mezzo_caraterre": {
+   "VOICE_ALTO": 0.9727
+  },
+  "battle_theme": {
+   "CRASH_CYMBAL": 1.1084,
+   "HIHAT_CLOSED": 1.5108,
+   "KICK_DRUM": 0.9883,
+   "SNARE_ACOUSTIC": 1.027
+  },
+  "blackjack": {
+   "HIHAT_CLOSED": 1.2878,
+   "HIHAT_OPEN": 2.0805,
+   "KICK_DRUM": 0.9888,
+   "SNARE_ACOUSTIC": 1.27
+  },
+  "cyan": {
+   "CRASH_CYMBAL": 0.9629,
+   "SLEIGH_BELLS": 1.1481,
+   "TIMPANI": 0.5546
+  },
+  "day_after": {
+   "KICK_DRUM": 0.7063,
+   "SHAKER": 2.54
+  },
+  "decisive_battle": {
+   "CRASH_CYMBAL": 1.0211,
+   "HIHAT_CLOSED": 1.115,
+   "HIHAT_OPEN": 1.7103,
+   "KICK_DRUM": 0.7837,
+   "SNARE_ELECTRIC": 1.0583
+  },
+  "devils_lab": {
+   "DEVIL_SFX_1": 1.0583,
+   "DEVIL_SFX_2": 1.0583,
+   "KICK_DRUM": 0.7702,
+   "SNARE_ELECTRIC": 0.8007
+  },
+  "figaro": {
+   "CRASH_CYMBAL": 1.328,
+   "TIMPANI": 0.7001
+  },
+  "gestahl": {
+   "SNARE_ACOUSTIC": 0.6356,
+   "TIMPANI": 0.5048
+  },
+  "grand_finale_2": {
+   "CRASH_CYMBAL": 1.5705,
+   "SNARE_ACOUSTIC": 0.9179,
+   "TIMPANI": 0.8641
+  },
+  "huh": {
+   "HIHAT_OPEN": 1.2762,
+   "KICK_DRUM": 0.7695,
+   "LAUGH": 2.1167,
+   "RATCHET": 1.8615,
+   "SLEIGH_BELLS": 2.1167,
+   "SNARE_ACOUSTIC": 0.9257,
+   "TOM_TOM": 0.9089,
+   "WOOD_BLOCK": 0.9608
+  },
+  "johnny_c_bad": {
+   "SNARE_ACOUSTIC": 0.7308
+  },
+  "kefka": {
+   "CRASH_CYMBAL": 1.4458,
+   "SNARE_ACOUSTIC": 1.78,
+   "TIMPANI": 0.8871
+  },
+  "locke": {
+   "CRASH_CYMBAL": 0.9383,
+   "SNARE_ACOUSTIC": 0.7767,
+   "TIMPANI": 0.6417
+  },
+  "metamorphosis": {
+   "CRASH_CYMBAL": 0.8527,
+   "KICK_DRUM": 0.6896,
+   "SNARE_ELECTRIC": 0.7202,
+   "TOM_TOM": 1.0583
+  },
+  "mog": {
+   "HIHAT_CLOSED": 1.1018,
+   "HIHAT_OPEN": 1.1588,
+   "KICK_DRUM": 0.8219,
+   "SNARE_ELECTRIC": 0.8638
+  },
+  "mt_kolts": {
+   "TOM_TOM": 1.0372
+  },
+  "opening_3": {
+   "SNARE_ACOUSTIC": 0.6394
+  },
+  "overture_1": {
+   "CRASH_CYMBAL": 1.148,
+   "SNARE_ACOUSTIC": 0.7055,
+   "TIMPANI": 0.4411
+  },
+  "overture_2": {
+   "VOICE_BARITONE": 0.9108
+  },
+  "overture_3": {
+   "CRASH_CYMBAL": 1.0387,
+   "SNARE_ACOUSTIC": 0.7437,
+   "TIMPANI": 0.6246
+  },
+  "phantom_train_2": {
+   "HIHAT_CLOSED": 0.6068,
+   "SNARE_ACOUSTIC": 0.8924,
+   "TIMPANI": 0.6475
+  },
+  "returners": {
+   "CRASH_CYMBAL": 1.5791,
+   "SNARE_ACOUSTIC": 1.3676
+  },
+  "save_them": {
+   "CRASH_CYMBAL": 1.5875,
+   "SNARE_ACOUSTIC": 1.2711,
+   "TIMPANI": 1.0114
+  },
+  "setzer": {
+   "CRASH_CYMBAL": 1.099,
+   "SNARE_ACOUSTIC": 0.8599,
+   "TIMPANI": 0.6146
+  },
+  "shadow": {
+   "HIHAT_CLOSED": 0.7026,
+   "HIHAT_OPEN": 1.8675,
+   "JEWS_HARP": 2.1167,
+   "KICK_DRUM": 0.6202,
+   "RIMSHOT": 1.0583,
+   "SNARE_ACOUSTIC": 0.7943
+  },
+  "slam_shuffle": {
+   "HIHAT_CLOSED": 1.5875,
+   "SNARE_ACOUSTIC": 1.0028
+  },
+  "strago": {
+   "COWBELL": 1.5875,
+   "FINGER_SNAP": 1.5875,
+   "HIHAT_OPEN": 3.175,
+   "KICK_DRUM": 1.0583,
+   "WOOD_BLOCK": 1.5875
+  },
+  "techno_de_chocobo": {
+   "CHOCOBO_1": 1.0583,
+   "CHOCOBO_2": 1.0583,
+   "CHOCOBO_3": 1.0583,
+   "HIHAT_CLOSED": 1.1885,
+   "HIHAT_OPEN": 2.0028,
+   "KICK_DRUM": 0.8854,
+   "SNARE_ACOUSTIC": 0.9539
+  },
+  "terra": {
+   "CRASH_CYMBAL": 1.521,
+   "SNARE_ACOUSTIC": 0.8296,
+   "TIMPANI": 0.6072
+  },
+  "the_unforgiven": {
+   "CRASH_CYMBAL": 1.2707,
+   "SNARE_ACOUSTIC": 1.0671,
+   "TIMPANI": 0.7688
+  },
+  "troops_march_on": {
+   "SNARE_ACOUSTIC": 1.0559,
+   "TIMPANI": 0.7025
+  },
+  "under_martial_law": {
+   "HIHAT_CLOSED": 0.6697,
+   "HIHAT_OPEN": 0.5982,
+   "KICK_DRUM": 0.626
+  },
+  "veldt": {
+   "BONGO": 2.1167,
+   "COWBELL": 1.9261,
+   "KICK_DRUM": 0.847,
+   "RATCHET": 1.8143,
+   "TOM_TOM": 1.1084
+  },
+  "victory_fanfare": {
+   "HIHAT_CLOSED": 0.7932,
+   "HIHAT_OPEN": 1.5809,
+   "KICK_DRUM": 0.9378,
+   "SNARE_ACOUSTIC": 1.1511
+  },
+  "wedding_waltz_1": {
+   "SNARE_ACOUSTIC": 1.1378
+  },
+  "wedding_waltz_2": {
+   "CRASH_CYMBAL": 1.4248,
+   "SNARE_ACOUSTIC": 1.0816,
+   "TIMPANI": 1.0583
+  },
+  "wedding_waltz_3": {
+   "VOICE_ALTO": 1.27,
+   "VOICE_BARITONE": 1.0583,
+   "VOICE_TENOR": 1.0583
+  },
+  "wedding_waltz_4": {
+   "CRASH_CYMBAL": 1.5743,
+   "SNARE_ACOUSTIC": 1.2309,
+   "TIMPANI": 0.9642
+  }
+ },
+ "measured": {
+  "aria_di_mezzo_caraterre VOICE_ALTO": {
+   "gain_db": 1.75,
+   "hits": 38
+  },
+  "battle_theme CRASH_CYMBAL": {
+   "gain_db": 2.8,
+   "hits": 20
+  },
+  "battle_theme HIHAT_CLOSED": {
+   "gain_db": 4.98,
+   "hits": 102
+  },
+  "battle_theme KICK_DRUM": {
+   "gain_db": 4.28,
+   "hits": 156
+  },
+  "battle_theme SNARE_ACOUSTIC": {
+   "gain_db": 2.47,
+   "hits": 81
+  },
+  "blackjack HIHAT_CLOSED": {
+   "gain_db": 3.59,
+   "hits": 228
+  },
+  "blackjack HIHAT_OPEN": {
+   "gain_db": 6.15,
+   "hits": 78
+  },
+  "blackjack KICK_DRUM": {
+   "gain_db": 4.28,
+   "hits": 173
+  },
+  "blackjack SNARE_ACOUSTIC": {
+   "gain_db": 4.31,
+   "hits": 100
+  },
+  "cyan CRASH_CYMBAL": {
+   "gain_db": 1.58,
+   "hits": 2
+  },
+  "cyan SLEIGH_BELLS": {
+   "gain_db": -0.91,
+   "hits": 16
+  },
+  "cyan TIMPANI": {
+   "gain_db": -0.25,
+   "hits": 74
+  },
+  "day_after KICK_DRUM": {
+   "gain_db": 1.36,
+   "hits": 31
+  },
+  "day_after SHAKER": {
+   "gain_db": 2.45,
+   "hits": 49
+  },
+  "decisive_battle CRASH_CYMBAL": {
+   "gain_db": 2.09,
+   "hits": 24
+  },
+  "decisive_battle HIHAT_CLOSED": {
+   "gain_db": 2.34,
+   "hits": 97
+  },
+  "decisive_battle HIHAT_OPEN": {
+   "gain_db": 4.45,
+   "hits": 46
+  },
+  "decisive_battle KICK_DRUM": {
+   "gain_db": 2.26,
+   "hits": 100
+  },
+  "decisive_battle SNARE_ELECTRIC": {
+   "gain_db": 5.58,
+   "hits": 72
+  },
+  "devils_lab DEVIL_SFX_1": {
+   "gain_db": 1.33,
+   "hits": 52
+  },
+  "devils_lab DEVIL_SFX_2": {
+   "gain_db": 1.75,
+   "hits": 77
+  },
+  "devils_lab KICK_DRUM": {
+   "gain_db": 2.11,
+   "hits": 77
+  },
+  "devils_lab SNARE_ELECTRIC": {
+   "gain_db": 3.15,
+   "hits": 52
+  },
+  "figaro CRASH_CYMBAL": {
+   "gain_db": 4.37,
+   "hits": 8
+  },
+  "figaro TIMPANI": {
+   "gain_db": 1.77,
+   "hits": 67
+  },
+  "gestahl SNARE_ACOUSTIC": {
+   "gain_db": -1.7,
+   "hits": 108
+  },
+  "gestahl TIMPANI": {
+   "gain_db": -1.07,
+   "hits": 76
+  },
+  "grand_finale_2 CRASH_CYMBAL": {
+   "gain_db": 5.83,
+   "hits": 8
+  },
+  "grand_finale_2 SNARE_ACOUSTIC": {
+   "gain_db": 1.49,
+   "hits": 706
+  },
+  "grand_finale_2 TIMPANI": {
+   "gain_db": 3.6,
+   "hits": 219
+  },
+  "huh HIHAT_OPEN": {
+   "gain_db": 1.9,
+   "hits": 8
+  },
+  "huh KICK_DRUM": {
+   "gain_db": 2.1,
+   "hits": 4
+  },
+  "huh LAUGH": {
+   "gain_db": 0.71,
+   "hits": 6
+  },
+  "huh RATCHET": {
+   "gain_db": 1.54,
+   "hits": 8
+  },
+  "huh SLEIGH_BELLS": {
+   "gain_db": 4.4,
+   "hits": 3
+  },
+  "huh SNARE_ACOUSTIC": {
+   "gain_db": 1.57,
+   "hits": 4
+  },
+  "huh TOM_TOM": {
+   "gain_db": 0.39,
+   "hits": 20
+  },
+  "huh WOOD_BLOCK": {
+   "gain_db": 3.3,
+   "hits": 14
+  },
+  "johnny_c_bad SNARE_ACOUSTIC": {
+   "gain_db": -0.49,
+   "hits": 505
+  },
+  "kefka CRASH_CYMBAL": {
+   "gain_db": 5.11,
+   "hits": 18
+  },
+  "kefka SNARE_ACOUSTIC": {
+   "gain_db": 7.24,
+   "hits": 143
+  },
+  "kefka TIMPANI": {
+   "gain_db": 3.83,
+   "hits": 50
+  },
+  "locke CRASH_CYMBAL": {
+   "gain_db": 1.36,
+   "hits": 13
+  },
+  "locke SNARE_ACOUSTIC": {
+   "gain_db": 0.04,
+   "hits": 318
+  },
+  "locke TIMPANI": {
+   "gain_db": 1.01,
+   "hits": 37
+  },
+  "metamorphosis CRASH_CYMBAL": {
+   "gain_db": 0.53,
+   "hits": 28
+  },
+  "metamorphosis KICK_DRUM": {
+   "gain_db": 1.15,
+   "hits": 45
+  },
+  "metamorphosis SNARE_ELECTRIC": {
+   "gain_db": 2.23,
+   "hits": 40
+  },
+  "metamorphosis TOM_TOM": {
+   "gain_db": 1.71,
+   "hits": 21
+  },
+  "mog HIHAT_CLOSED": {
+   "gain_db": 2.24,
+   "hits": 29
+  },
+  "mog HIHAT_OPEN": {
+   "gain_db": 1.07,
+   "hits": 30
+  },
+  "mog KICK_DRUM": {
+   "gain_db": 2.68,
+   "hits": 55
+  },
+  "mog SNARE_ELECTRIC": {
+   "gain_db": 3.81,
+   "hits": 30
+  },
+  "mt_kolts TOM_TOM": {
+   "gain_db": 1.54,
+   "hits": 268
+  },
+  "narshe BREATH": {
+   "gain_db": -1.04,
+   "hits": 4
+  },
+  "narshe FOOTSTEP": {
+   "gain_db": -3.93,
+   "hits": 64
+  },
+  "opening_3 SNARE_ACOUSTIC": {
+   "gain_db": -1.65,
+   "hits": 428
+  },
+  "overture_1 CRASH_CYMBAL": {
+   "gain_db": 3.11,
+   "hits": 5
+  },
+  "overture_1 SNARE_ACOUSTIC": {
+   "gain_db": -0.79,
+   "hits": 49
+  },
+  "overture_1 TIMPANI": {
+   "gain_db": -2.24,
+   "hits": 77
+  },
+  "overture_2 VOICE_BARITONE": {
+   "gain_db": 1.57,
+   "hits": 13
+  },
+  "overture_3 CRASH_CYMBAL": {
+   "gain_db": 2.24,
+   "hits": 4
+  },
+  "overture_3 SNARE_ACOUSTIC": {
+   "gain_db": -0.34,
+   "hits": 159
+  },
+  "overture_3 TIMPANI": {
+   "gain_db": 0.78,
+   "hits": 76
+  },
+  "phantom_train_2 HIHAT_CLOSED": {
+   "gain_db": -2.94,
+   "hits": 31
+  },
+  "phantom_train_2 SNARE_ACOUSTIC": {
+   "gain_db": 1.25,
+   "hits": 222
+  },
+  "phantom_train_2 TIMPANI": {
+   "gain_db": 1.09,
+   "hits": 28
+  },
+  "returners CRASH_CYMBAL": {
+   "gain_db": 5.88,
+   "hits": 4
+  },
+  "returners SNARE_ACOUSTIC": {
+   "gain_db": 4.96,
+   "hits": 318
+  },
+  "save_them CRASH_CYMBAL": {
+   "gain_db": 5.92,
+   "hits": 14
+  },
+  "save_them SNARE_ACOUSTIC": {
+   "gain_db": 4.32,
+   "hits": 237
+  },
+  "save_them TIMPANI": {
+   "gain_db": 4.97,
+   "hits": 45
+  },
+  "setzer CRASH_CYMBAL": {
+   "gain_db": 2.73,
+   "hits": 3
+  },
+  "setzer SNARE_ACOUSTIC": {
+   "gain_db": 0.92,
+   "hits": 183
+  },
+  "setzer TIMPANI": {
+   "gain_db": 0.64,
+   "hits": 87
+  },
+  "shadow HIHAT_CLOSED": {
+   "gain_db": -1.67,
+   "hits": 119
+  },
+  "shadow HIHAT_OPEN": {
+   "gain_db": 5.21,
+   "hits": 1
+  },
+  "shadow JEWS_HARP": {
+   "gain_db": -0.71,
+   "hits": 9
+  },
+  "shadow KICK_DRUM": {
+   "gain_db": 0.23,
+   "hits": 51
+  },
+  "shadow RIMSHOT": {
+   "gain_db": -1.37,
+   "hits": 18
+  },
+  "shadow SNARE_ACOUSTIC": {
+   "gain_db": 0.24,
+   "hits": 4
+  },
+  "slam_shuffle HIHAT_CLOSED": {
+   "gain_db": 5.41,
+   "hits": 104
+  },
+  "slam_shuffle SNARE_ACOUSTIC": {
+   "gain_db": 2.26,
+   "hits": 46
+  },
+  "strago COWBELL": {
+   "gain_db": 7.92,
+   "hits": 25
+  },
+  "strago FINGER_SNAP": {
+   "gain_db": 5.68,
+   "hits": 17
+  },
+  "strago HIHAT_OPEN": {
+   "gain_db": 9.82,
+   "hits": 18
+  },
+  "strago KICK_DRUM": {
+   "gain_db": 4.87,
+   "hits": 25
+  },
+  "strago WOOD_BLOCK": {
+   "gain_db": 7.66,
+   "hits": 52
+  },
+  "techno_de_chocobo CHOCOBO_1": {
+   "gain_db": 3.29,
+   "hits": 1
+  },
+  "techno_de_chocobo CHOCOBO_2": {
+   "gain_db": 3.25,
+   "hits": 2
+  },
+  "techno_de_chocobo CHOCOBO_3": {
+   "gain_db": 0.73,
+   "hits": 2
+  },
+  "techno_de_chocobo HIHAT_CLOSED": {
+   "gain_db": 2.9,
+   "hits": 545
+  },
+  "techno_de_chocobo HIHAT_OPEN": {
+   "gain_db": 5.82,
+   "hits": 158
+  },
+  "techno_de_chocobo KICK_DRUM": {
+   "gain_db": 3.32,
+   "hits": 261
+  },
+  "techno_de_chocobo SNARE_ACOUSTIC": {
+   "gain_db": 1.83,
+   "hits": 123
+  },
+  "terra CRASH_CYMBAL": {
+   "gain_db": 5.55,
+   "hits": 7
+  },
+  "terra SNARE_ACOUSTIC": {
+   "gain_db": 0.61,
+   "hits": 499
+  },
+  "terra TIMPANI": {
+   "gain_db": 0.53,
+   "hits": 25
+  },
+  "the_unforgiven CRASH_CYMBAL": {
+   "gain_db": 3.99,
+   "hits": 13
+  },
+  "the_unforgiven SNARE_ACOUSTIC": {
+   "gain_db": 2.8,
+   "hits": 227
+  },
+  "the_unforgiven TIMPANI": {
+   "gain_db": 2.58,
+   "hits": 135
+  },
+  "troops_march_on SNARE_ACOUSTIC": {
+   "gain_db": 2.71,
+   "hits": 446
+  },
+  "troops_march_on TIMPANI": {
+   "gain_db": 1.8,
+   "hits": 91
+  },
+  "under_martial_law HIHAT_CLOSED": {
+   "gain_db": -2.09,
+   "hits": 127
+  },
+  "under_martial_law HIHAT_OPEN": {
+   "gain_db": -4.68,
+   "hits": 48
+  },
+  "under_martial_law KICK_DRUM": {
+   "gain_db": 0.31,
+   "hits": 32
+  },
+  "veldt BONGO": {
+   "gain_db": 1.47,
+   "hits": 119
+  },
+  "veldt COWBELL": {
+   "gain_db": 9.6,
+   "hits": 8
+  },
+  "veldt KICK_DRUM": {
+   "gain_db": 2.94,
+   "hits": 103
+  },
+  "veldt RATCHET": {
+   "gain_db": 1.32,
+   "hits": 20
+  },
+  "veldt TOM_TOM": {
+   "gain_db": 2.12,
+   "hits": 386
+  },
+  "victory_fanfare HIHAT_CLOSED": {
+   "gain_db": -0.62,
+   "hits": 54
+  },
+  "victory_fanfare HIHAT_OPEN": {
+   "gain_db": 3.76,
+   "hits": 34
+  },
+  "victory_fanfare KICK_DRUM": {
+   "gain_db": 3.82,
+   "hits": 32
+  },
+  "victory_fanfare SNARE_ACOUSTIC": {
+   "gain_db": 3.46,
+   "hits": 21
+  },
+  "wedding_waltz_1 SNARE_ACOUSTIC": {
+   "gain_db": 3.36,
+   "hits": 65
+  },
+  "wedding_waltz_2 CRASH_CYMBAL": {
+   "gain_db": 4.98,
+   "hits": 6
+  },
+  "wedding_waltz_2 SNARE_ACOUSTIC": {
+   "gain_db": 2.92,
+   "hits": 88
+  },
+  "wedding_waltz_2 TIMPANI": {
+   "gain_db": 5.36,
+   "hits": 24
+  },
+  "wedding_waltz_3 VOICE_ALTO": {
+   "gain_db": 4.06,
+   "hits": 2
+  },
+  "wedding_waltz_3 VOICE_BARITONE": {
+   "gain_db": 2.88,
+   "hits": 2
+  },
+  "wedding_waltz_3 VOICE_TENOR": {
+   "gain_db": 0.79,
+   "hits": 12
+  },
+  "wedding_waltz_4 CRASH_CYMBAL": {
+   "gain_db": 5.85,
+   "hits": 4
+  },
+  "wedding_waltz_4 SNARE_ACOUSTIC": {
+   "gain_db": 4.04,
+   "hits": 222
+  },
+  "wedding_waltz_4 TIMPANI": {
+   "gain_db": 4.55,
+   "hits": 49
+  }
+ }
+}

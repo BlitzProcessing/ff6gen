@@ -1,0 +1,259 @@
+            macro mixVol1
+
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            ADD     (HL)
+            JP      PO, .ok
+
+            SBC     A
+            XOR     $7F
+
+.ok
+            LD      (HL), A
+            INC     L
+            INC     E
+
+            endm
+
+            macro mixVol1HS
+
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      C, A
+
+            ADD     (HL)
+            JP      PO, .ok1
+
+            SBC     A
+            XOR     $7F
+
+.ok1
+            LD      (HL), A
+            INC     L
+            LD      A, C
+
+            ADD     (HL)
+            JP      PO, .ok2
+
+            SBC     A
+            XOR     $7F
+
+.ok2
+            LD      (HL), A
+            INC     L
+            INC     E
+
+            endm
+
+            macro fillVol1
+
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            XOR     IYH
+            LD      (HL), A
+            INC     L
+            INC     E
+
+            endm
+
+            macro fillVol1S
+
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            INC     E
+
+            endm
+
+            macro mixVolU1
+
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            ADD     (HL)
+            JP      PO, .ok
+
+            SBC     A
+            XOR     $7F
+
+.ok
+            XOR     $80
+            LD      (HL), A
+            INC     L
+            INC     E
+
+            endm
+
+            macro mixVolU1HS
+
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      C, A
+
+            ADD     (HL)
+            JP      PO, .ok1
+
+            SBC     A
+            XOR     $7F
+
+.ok1
+            XOR     $80
+            LD      (HL), A
+            INC     L
+            LD      A, C
+
+            ADD     (HL)
+            JP      PO, .ok2
+
+            SBC     A
+            XOR     $7F
+
+.ok2
+            XOR     $80
+            LD      (HL), A
+            INC     L
+            INC     E
+
+            endm
+
+            macro fillVol1HS
+
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            XOR     IYH
+            LD      (HL), A
+            INC     L
+            LD      (HL), A
+            INC     L
+            INC     E
+
+            endm
+
+mixVolFunc
+            CALL    sampleOutputNoIntSafeFunc
+
+            LD      A, H
+            AND     $80
+            EX      AF, AF'
+
+            LD      A, H
+            RLA
+            LD      A, IXH
+            RLA
+
+            CALL    setBankForPCM
+            SET     7, H
+
+            EX      DE, HL
+            LD      A, (CUR_PAGE)
+            LD      B, A
+
+            LD      A, IYH
+            RRCA
+            JP      C, .half
+            RRCA
+            JP      C, .fill
+            LD      IYL, 21
+
+.loop
+            sampleOutputNoIntDirectFast
+
+            mixVolU1
+            mixVolU1
+            mixVolU1
+            CALL    wait27_func
+            DEC     IYL
+            JP      NZ, .loop
+
+            sampleOutputNoIntDirectFast
+            mixVolU1
+            JP      .end_out
+
+.fill
+            RRCA
+            AND     $80
+            JP      Z, .fill_s
+            LD      IYH, A
+            LD      IYL, 16
+
+.fill_loop
+            CALL    sampleOutputNoIntDirectFastFunc
+            fillVol1
+            fillVol1
+            fillVol1
+            fillVol1
+            NOP
+            DEC     IYL
+            JP      NZ, .fill_loop
+            JP      .end
+
+.fill_s
+            LD      IYL, 12
+
+.fill_s_loop
+            sampleOutputNoIntDirectFast
+            fillVol1S
+            fillVol1S
+            fillVol1S
+            fillVol1S
+            fillVol1S
+            CALL    wait27_func
+            DEC     IYL
+            JP      NZ, .fill_s_loop
+
+            sampleOutputNoIntDirectFast
+            fillVol1S
+            fillVol1S
+            fillVol1S
+            fillVol1S
+            JP      .end_out
+
+.fill_hs
+            RRCA
+            AND     $80
+            LD      IYH, A
+            LD      IYL, 10
+
+.fill_hs_loop
+            CALL    sampleOutputNoIntDirectFastFunc
+            fillVol1HS
+            fillVol1HS
+            fillVol1HS
+            wait7
+            NOP
+            NOP
+            DEC     IYL
+            JP      NZ, .fill_hs_loop
+
+            CALL    sampleOutputNoIntDirectFastFunc
+            fillVol1HS
+            fillVol1HS
+            JP      .end_out
+
+.half
+            RRCA
+            JP      C, .fill_hs
+            LD      IYL, 16
+
+.loop_hs_
+            sampleOutputNoIntDirectFast
+
+            mixVolU1HS
+            mixVolU1HS
+            DEC     IYL
+            JP      NZ, .loop_hs_
+
+.end
+            sampleOutputNoIntDirectFast
+
+.end_out
+            EX      DE, HL
+
+            JP      srcNextBlockFunc

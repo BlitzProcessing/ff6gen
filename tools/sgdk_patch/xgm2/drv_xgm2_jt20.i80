@@ -1,0 +1,18 @@
+pitchFrame
+            LD      A, (PITCH_REFR)
+            OR      A
+            CALL    NZ, pitchTake
+            JP      FM_nextFrame
+
+ovlSafe
+            LD      HL, OVL_REQ
+            LD      A, (HL)
+            OR      A
+            JP      Z, sampleOutputNoIntSafeFunc
+            DI
+            INC     (HL)
+.park       LD      A, (HL)
+            OR      A
+            JR      NZ, .park
+            EI
+            JP      sampleOutputNoIntSafeFunc

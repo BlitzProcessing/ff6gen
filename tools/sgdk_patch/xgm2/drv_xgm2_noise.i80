@@ -1,0 +1,55 @@
+FMCom_noiseLevel
+            readCmdBuf
+            LD      (PITCH_TPAGE), A
+            JP      FM_nextFrame_loop
+
+noiseEntry
+            LD      A, (PITCH_TPAGE)
+            OR      A
+            JP      Z, pitchVoice
+            LD      B, A
+noisePrev   LD      IYL, 0
+
+noiseLoop
+            sampleOutputNoIntDirectFast
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      C, A
+            ADD     IYL
+            LD      (HL), A
+            INC     L
+            LD      A, C
+            LD      IYL, A
+            ADD     A
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .n0
+            INC     DE
+.n0         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      C, A
+            ADD     IYL
+            LD      (HL), A
+            INC     L
+            LD      A, C
+            LD      IYL, A
+            ADD     A
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .n1
+            INC     DE
+.n1         EX      AF, AF'
+            DEC     IXH
+            JP      NZ, noiseLoop
+            CALL    sampleOutputNoIntSafeFunc
+            LD      A, IYL
+            LD      (noisePrev+2), A
+            POP     IX
+            JP      pitchLoopDone

@@ -1,0 +1,595 @@
+{
+ "source_bundle": "ff6_bgm_assets_all_2a6190d8b5232a0a02876b83e0f742cc.bundle",
+ "songs": [
+  {
+   "id": "$01",
+   "asset": "SWAV_BGM_FF6_61",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4790426,
+   "loop": [
+    2532506,
+    4790426
+   ]
+  },
+  {
+   "id": "$02",
+   "asset": "SWAV_BGM_FF6_01a",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 3307442,
+   "loop": null
+  },
+  {
+   "id": "$03",
+   "asset": "SWAV_BGM_FF6_01b",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 3104574,
+   "loop": null
+  },
+  {
+   "id": "$04",
+   "asset": "SWAV_BGM_FF6_01c",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 5095337,
+   "loop": null
+  },
+  {
+   "id": "$05",
+   "asset": "SWAV_BGM_FF6_03",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 3100422,
+   "loop": [
+    1360585,
+    3100422
+   ]
+  },
+  {
+   "id": "$06",
+   "asset": "SWAV_BGM_FF6_26",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 5443820,
+   "loop": [
+    813320,
+    5443820
+   ]
+  },
+  {
+   "id": "$07",
+   "asset": "SWAV_BGM_FF6_11",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4449505,
+   "loop": [
+    480504,
+    4449505
+   ]
+  },
+  {
+   "id": "$09",
+   "asset": "SWAV_BGM_FF6_18",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4618227,
+   "loop": [
+    2534502,
+    4618227
+   ]
+  },
+  {
+   "id": "$0A",
+   "asset": "SWAV_BGM_FF6_07",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 3681057,
+   "loop": [
+    578549,
+    3681057
+   ]
+  },
+  {
+   "id": "$0B",
+   "asset": "SWAV_BGM_FF6_27",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4233888,
+   "loop": [
+    302689,
+    4233888
+   ]
+  },
+  {
+   "id": "$0C",
+   "asset": "SWAV_BGM_FF6_13",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 3237245,
+   "loop": [
+    376705,
+    3237245
+   ]
+  },
+  {
+   "id": "$0D",
+   "asset": "SWAV_BGM_FF6_04",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 5296778,
+   "loop": [
+    447927,
+    5296778
+   ]
+  },
+  {
+   "id": "$0E",
+   "asset": "SWAV_BGM_FF6_29",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4660101,
+   "loop": [
+    58363,
+    4660101
+   ]
+  },
+  {
+   "id": "$10",
+   "asset": "SWAV_BGM_FF6_36",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 5634598,
+   "loop": [
+    1659730,
+    5634598
+   ]
+  },
+  {
+   "id": "$13",
+   "asset": "SWAV_BGM_FF6_28",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4006924,
+   "loop": [
+    719968,
+    4006924
+   ]
+  },
+  {
+   "id": "$14",
+   "asset": "SWAV_BGM_FF6_24",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 5750880,
+   "loop": [
+    975350,
+    5750880
+   ]
+  },
+  {
+   "id": "$16",
+   "asset": "SWAV_BGM_FF6_08",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 7246538,
+   "loop": [
+    430952,
+    7246538
+   ]
+  },
+  {
+   "id": "$17",
+   "asset": "SWAV_BGM_FF6_02",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 9047868,
+   "loop": [
+    1011870,
+    9047868
+   ]
+  },
+  {
+   "id": "$18",
+   "asset": "SWAV_BGM_FF6_15",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4444949,
+   "loop": [
+    608251,
+    4444949
+   ]
+  },
+  {
+   "id": "$19",
+   "asset": "SWAV_BGM_FF6_17",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 6173980,
+   "loop": [
+    529180,
+    6173980
+   ]
+  },
+  {
+   "id": "$1A",
+   "asset": "SWAV_BGM_FF6_23",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 5953756,
+   "loop": [
+    926356,
+    5953756
+   ]
+  },
+  {
+   "id": "$1B",
+   "asset": "SWAV_BGM_FF6_38",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4739183,
+   "loop": [
+    1448221,
+    4739183
+   ]
+  },
+  {
+   "id": "$1C",
+   "asset": "SWAV_BGM_FF6_12",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 2738207,
+   "loop": [
+    306468,
+    2738207
+   ]
+  },
+  {
+   "id": "$1D",
+   "asset": "SWAV_BGM_FF6_21",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 6006174,
+   "loop": [
+    811667,
+    6006174
+   ]
+  },
+  {
+   "id": "$1E",
+   "asset": null,
+   "mode": "xgm2",
+   "confidence": "sure"
+  },
+  {
+   "id": "$20",
+   "asset": null,
+   "mode": "xgm2",
+   "confidence": "check"
+  },
+  {
+   "id": "$21",
+   "asset": "SWAV_BGM_FF6_45",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 7088681,
+   "loop": [
+    299551,
+    7088681
+   ]
+  },
+  {
+   "id": "$22",
+   "asset": "SWAV_BGM_FF6_35",
+   "mode": "loop",
+   "confidence": "likely",
+   "samples": 4082775,
+   "loop": [
+    233512,
+    4082775
+   ]
+  },
+  {
+   "id": "$23",
+   "asset": "SWAV_BGM_FF6_09",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 6895773,
+   "loop": [
+    545373,
+    6895773
+   ]
+  },
+  {
+   "id": "$24",
+   "asset": "SWAV_BGM_FF6_05",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 2632671,
+   "loop": [
+    269293,
+    2632671
+   ]
+  },
+  {
+   "id": "$26",
+   "asset": "SWAV_BGM_FF6_34a",
+   "mode": "loop",
+   "confidence": "likely",
+   "samples": 5175784,
+   "loop": [
+    201784,
+    5175784
+   ]
+  },
+  {
+   "id": "$27",
+   "asset": "SWAV_BGM_FF6_33_ENG",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 10565710,
+   "loop": null,
+   "marks_ff6_frames": [
+    1540,
+    3303,
+    4879,
+    9288,
+    10821
+   ],
+   "marks_remaster_s": [
+    25.63,
+    54.83,
+    81.11,
+    154.81,
+    180.39
+   ]
+  },
+  {
+   "id": "$28",
+   "asset": "SWAV_BGM_FF6_19",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 5863281,
+   "loop": [
+    655201,
+    5863281
+   ]
+  },
+  {
+   "id": "$29",
+   "asset": "SWAV_BGM_FF6_30",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 5626631,
+   "loop": [
+    523631,
+    5626631
+   ]
+  },
+  {
+   "id": "$2A",
+   "asset": "SWAV_BGM_FF6_20",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 4332404,
+   "loop": [
+    1734514,
+    4332404
+   ]
+  },
+  {
+   "id": "$2B",
+   "asset": "SWAV_BGM_FF6_41",
+   "mode": "loop",
+   "confidence": "likely",
+   "samples": 1737465,
+   "loop": [
+    248147,
+    1737465
+   ]
+  },
+  {
+   "id": "$2C",
+   "asset": null,
+   "mode": "xgm2",
+   "confidence": "check"
+  },
+  {
+   "id": "$2E",
+   "asset": "SWAV_BGM_FF6_10",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 6322773,
+   "loop": [
+    502319,
+    6322773
+   ]
+  },
+  {
+   "id": "$2F",
+   "asset": "SWAV_BGM_FF6_06",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 1580168,
+   "loop": [
+    316391,
+    1580168
+   ]
+  },
+  {
+   "id": "$31",
+   "asset": "SWAV_BGM_FF6_42",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 2580144,
+   "loop": [
+    543189,
+    2580144
+   ]
+  },
+  {
+   "id": "$32",
+   "asset": "SWAV_BGM_FF6_14",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 1922015,
+   "loop": [
+    391159,
+    1922015
+   ]
+  },
+  {
+   "id": "$35",
+   "asset": "SWAV_BGM_FF6_40",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 8343059,
+   "loop": [
+    1303291,
+    8343059
+   ]
+  },
+  {
+   "id": "$38",
+   "asset": "SWAV_BGM_FF6_62",
+   "mode": "once",
+   "confidence": "check",
+   "samples": 243151,
+   "loop": null
+  },
+  {
+   "id": "$39",
+   "asset": null,
+   "mode": "xgm2",
+   "confidence": "sure"
+  },
+  {
+   "id": "$3A",
+   "asset": null,
+   "mode": "xgm2",
+   "confidence": "sure"
+  },
+  {
+   "id": "$3C",
+   "asset": null,
+   "mode": "xgm2",
+   "confidence": "sure"
+  },
+  {
+   "id": "$3D",
+   "asset": "SWAV_BGM_FF6_31",
+   "mode": "loop",
+   "confidence": "sure",
+   "samples": 3044046,
+   "loop": [
+    340738,
+    3044046
+   ]
+  },
+  {
+   "id": "$3E",
+   "asset": "SWAV_BGM_FF6_49",
+   "mode": "once",
+   "confidence": "sure",
+   "samples": 1323000,
+   "loop": null
+  },
+  {
+   "id": "$3F",
+   "asset": null,
+   "mode": "xgm2",
+   "confidence": "sure"
+  },
+  {
+   "id": "$41",
+   "asset": "SWAV_BGM_FF6_32a",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 4528358,
+   "loop": null
+  },
+  {
+   "id": "$42",
+   "asset": "SWAV_BGM_FF6_32b_ENG",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 1984500,
+   "loop": null
+  },
+  {
+   "id": "$43",
+   "asset": "SWAV_BGM_FF6_32c",
+   "mode": "loop",
+   "confidence": "likely",
+   "samples": 5857700,
+   "loop": [
+    3770838,
+    5857700
+   ]
+  },
+  {
+   "id": "$44",
+   "asset": "SWAV_BGM_FF6_34b",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 1580387,
+   "loop": null
+  },
+  {
+   "id": "$45",
+   "asset": "SWAV_BGM_FF6_34c_ENG",
+   "mode": "once",
+   "confidence": "likely",
+   "samples": 1974489,
+   "loop": null,
+   "marks_ff6_frames": [
+    0,
+    411,
+    1104,
+    1616,
+    2215
+   ],
+   "marks_remaster_s": [
+    0.0,
+    6.96,
+    18.73,
+    27.31,
+    37.44
+   ]
+  },
+  {
+   "id": "$46",
+   "asset": "SWAV_BGM_FF6_34d",
+   "mode": "loop",
+   "confidence": "likely",
+   "samples": 3408191,
+   "loop": [
+    1953122,
+    3408191
+   ]
+  },
+  {
+   "id": "$4F",
+   "asset": "SWAV_BGM_FF6_50",
+   "mode": "loop",
+   "confidence": "check",
+   "samples": 4661968,
+   "loop": [
+    205547,
+    4661968
+   ]
+  },
+  {
+   "id": "$60",
+   "asset": "SWAV_BGM_FF6_16",
+   "mode": "loop",
+   "confidence": "check",
+   "samples": 4204458,
+   "loop": [
+    1048610,
+    4204458
+   ]
+  }
+ ]
+}

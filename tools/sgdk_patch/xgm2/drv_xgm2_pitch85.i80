@@ -1,0 +1,55 @@
+FMCom_setFreq
+            LD      HL, FM_nextFrame_loop
+            PUSH    HL
+            AND     7
+            LD      H, A
+            AND     3
+            ADD     A
+            BIT     2, H
+            JR      Z, .s0
+            ADD     FM1_STATE_L-FM0_STATE_L
+.s0         ADD     FM0_STATE_L+FM_STATE_CH_FREQ
+            LD      L, A
+            LD      A, H
+            LD      H, FM_STATE_H
+            EX      AF, AF'
+            readBeU16CmdBuf_DE
+            LD      (HL), E
+            INC     L
+            LD      (HL), D
+
+            SAMPLE_OUTPUT_FASTCALL
+
+            LD      A, (PITCH_ON)
+            OR      A
+            CALL    NZ, pitchFM
+            EX      AF, AF'
+            BIT     6, D
+            JR      Z, .no_key_off
+
+            FM_key
+
+.no_key_off
+            LD      HL, YMPORT0
+            BIT     2, A
+            JR      Z, .p0
+            LD      L, YMPORT_BASE_L+2
+.p0         AND     3
+            ADD     $A4
+            LD      (HL), A
+            INC     L
+            LD      (HL), D
+            DEC     L
+            SUB     4
+            wait7
+            LD      (HL), A
+            INC     L
+            LD      (HL), E
+            BIT     7, D
+            RET     Z
+            XOR     $50
+            BIT     1, L
+            JR      Z, .k0
+            OR      4
+.k0         FM_key
+            RET

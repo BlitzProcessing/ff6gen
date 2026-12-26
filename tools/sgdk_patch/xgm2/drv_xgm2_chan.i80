@@ -1,0 +1,104 @@
+            macro pcmChannel ch
+
+            LD      A, (PCM_MASK)
+            BIT     ch, A
+            JP      Z, .next
+
+            IF ch == 0
+            LD      C, 2
+            BIT     1, A
+            JR      NZ, .not_last
+            SET     2, C
+.not_last
+            ELSE
+            LD      C, 4
+            BIT     0, A
+            JR      NZ, .not_first
+            SET     1, C
+.not_first
+            ENDIF
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            CALL    blockDest
+
+            IF ch == 1
+            DI
+            ENDIF
+            LD      HL, STATUS
+            BIT     STAT_PCM_SFT+ch, (HL)
+            JP      Z, .stopped
+
+            LD      A, 4
+            LD      (DAC_ENABLED_CNT), A
+
+            IF ch == 0
+            DI
+            ENDIF
+            LD      A, (PCM_PRIO_EXT+(ch*8))
+            IF ch == 1
+            LD      IYL, A
+            LD      HL, (PCM_ADDR+8)
+            LD      A, (PCM_ADDR+10)
+            LD      IXH, A
+            EI
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            LD      A, IYL
+            ENDIF
+            BIT     6, A
+            JR      Z, .full_rate
+            SET     0, C
+.full_rate
+            LD      B, MVOL_TABLE_H
+            BIT     5, A
+            JR      Z, .full_vol
+            LD      A, (PCM_SLOT+ch)
+            OR      A
+            JR      Z, .slot0
+            LD      B, A
+            JR      .table
+.slot0
+            LD      A, (MVOL_PAGE)
+            OR      A
+            JR      Z, .full_vol
+.table
+            SET     3, C
+.full_vol
+            LD      A, B
+            LD      (CUR_PAGE), A
+            EI
+
+            SAMPLE_OUTPUT_NOINT_FASTCALL
+            IF ch == 0
+            DI
+            LD      HL, (PCM_ADDR+(ch*8)+0)
+            LD      A, (PCM_ADDR+(ch*8)+2)
+            LD      IXH, A
+            EI
+            ENDIF
+            IF ch == 0
+            LD      A, (PITCH_STEP)
+            OR      A
+            JP      Z, .plain
+            CALL    pitchFunc
+            JP      .passed
+.plain
+            ENDIF
+            IF ch == 1
+            LD      A, IYL
+            AND     $2F
+            CP      13
+            CALL    Z, adpcmFunc
+            CALL    NZ, pcmModeCall
+            ELSE
+            CALL    pcmModeCall
+            ENDIF
+.passed
+
+            CALL    sampleOutputNoIntSafeFunc
+            updatePCM ch
+            JP      .next
+
+.stopped
+            CALL    pcmStoppedFunc
+
+.next
+            endm

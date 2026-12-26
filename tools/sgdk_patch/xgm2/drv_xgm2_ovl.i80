@@ -1,0 +1,265 @@
+ovlRegion
+            IF OVL_IMAGE == 0
+
+pitchFM
+            RET
+            NOP
+            NOP
+pitchPSG
+            RET
+            NOP
+            NOP
+pitchTake
+            JP      ovlTakeStub
+pitchVoice
+            JP      ovlVoiceStub
+
+ovlFull
+            LD      IYL, 4
+.loop
+            sampleOutputNoIntDirectFast
+            adpcmFetch
+            ovlMix
+            INC     H
+            ovlMix
+            adpcmFetch
+            ovlMix
+            DEC     H
+            ovlMix
+            sampleOutputNoIntDirectFast
+            adpcmFetch
+            ovlMix
+            INC     H
+            ovlMix
+            adpcmFetch
+            ovlMix
+            DEC     H
+            ovlMix
+            sampleOutputNoIntDirectFast
+            adpcmFetch
+            ovlMix
+            INC     H
+            ovlMix
+            adpcmFetch
+            ovlMix
+            DEC     H
+            ovlMix
+            sampleOutputNoIntDirectFast
+            adpcmFetch
+            ovlMix
+            INC     H
+            ovlMix
+            adpcmFetch
+            ovlMix
+            DEC     H
+            ovlMix
+            DEC     IYL
+            JP      NZ, .loop
+            JP      adpcmFunc.done
+
+ovlClip
+            SBC     A
+            XOR     $7F
+            RET
+
+ovlTakeStub
+            XOR     A
+            LD      (PITCH_REFR), A
+            LD      (PITCH_ON), A
+            RET
+
+ovlVoiceStub
+            POP     IX
+            JP      pitchFunc.loop
+
+ovlUsed
+
+            ELSE
+
+pitchFM
+            JP      opFM
+pitchPSG
+            JP      opPSG
+pitchTake
+            JP      opTake
+pitchVoice
+            JP      opVoice
+ovlFull
+            JP      adpcmFunc.full8
+
+opVoice
+            LD      IXH, 21
+pitchSmoothLoop
+            sampleOutputNoIntDirectFast
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s0
+            INC     DE
+.s0         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s1
+            INC     DE
+.s1         EX      AF, AF'
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s2
+            INC     DE
+.s2         EX      AF, AF'
+            NOP
+            NOP
+            NOP
+            DEC     IXH
+            JP      NZ, pitchSmoothLoop
+            LD      A, (DE)
+            LD      C, A
+            LD      A, (BC)
+            LD      (HL), A
+            INC     L
+            EX      AF, AF'
+            ADD     IYH
+            JR      NC, .s3
+            INC     DE
+.s3         EX      AF, AF'
+            JP      pitchSmoothEnd
+
+opFM
+            PUSH    BC
+            PUSH    DE
+            LD      A, D
+            AND     7
+            LD      D, A
+            LD      BC, (PITCH_KF)
+            CALL    pitchMul
+            POP     BC
+            LD      A, H
+            CP      8
+            JR      C, .fit
+            LD      A, B
+            AND     $38
+            CP      $38
+            JR      Z, .top
+            LD      A, B
+            ADD     8
+            LD      B, A
+            SRL     H
+            RR      L
+            JR      .fit
+.top        LD      HL, $07FF
+.fit        EX      DE, HL
+            LD      A, B
+            AND     $F8
+            OR      D
+            LD      D, A
+            SAMPLE_OUTPUT_FASTCALL
+            POP     BC
+            RET
+
+opPSG
+            LD      A, D
+            AND     $0C
+            CP      $0C
+            RET     Z
+            PUSH    BC
+            PUSH    DE
+            LD      A, D
+            AND     3
+            LD      D, A
+            LD      BC, (PITCH_KP)
+            CALL    pitchMul
+            POP     BC
+            LD      A, H
+            CP      4
+            JR      C, .fit
+            LD      HL, $03FF
+.fit        EX      DE, HL
+            LD      A, B
+            AND     $FC
+            OR      D
+            LD      D, A
+            SAMPLE_OUTPUT_FASTCALL
+            POP     BC
+            RET
+
+opTake
+            JP      M, .half2
+            LD      HL, PITCH_MBOX
+            LD      DE, PITCH_ON
+            LD      BC, 5
+            LDIR
+            LD      A, $80
+            LD      (PITCH_REFR), A
+            LD      C, 6
+            JR      .fm
+.half2      XOR     A
+            LD      (PITCH_REFR), A
+            LD      C, 2
+            CALL    .fm
+            LD      C, 2
+.psg        SAMPLE_OUTPUT_FASTCALL
+            LD      A, C
+            ADD     A
+            ADD     PSG_STATE_FREQ&$FF
+            LD      L, A
+            LD      H, PSG_STATE_FREQ>>8
+            LD      E, (HL)
+            INC     L
+            LD      A, (HL)
+            AND     3
+            LD      D, A
+            LD      A, C
+            RLCA
+            RLCA
+            OR      D
+            LD      D, A
+            CALL    opPSG
+            CALL    pitchPsgW
+            DEC     C
+            JP      P, .psg
+            RET
+.fm         SAMPLE_OUTPUT_FASTCALL
+            LD      A, C
+            AND     3
+            ADD     A
+            BIT     2, C
+            JR      Z, .p0
+            ADD     FM1_STATE_L-FM0_STATE_L
+.p0         ADD     FM0_STATE_L+FM_STATE_CH_FREQ
+            LD      L, A
+            LD      H, FM_STATE_H
+            LD      E, (HL)
+            INC     L
+            LD      A, (HL)
+            AND     $3F
+            LD      D, A
+            CALL    opFM
+            LD      A, C
+            CALL    FMCom_setFreq.no_key_off
+            DEC     C
+            LD      A, C
+            AND     3
+            CP      3
+            JR      NZ, .fm
+            RET
+
+ovlUsed
+
+            ENDIF
+
+            BLOCK   ((SLOT_PAGE_BASE+1) << 8)-$
+ovlEnd
