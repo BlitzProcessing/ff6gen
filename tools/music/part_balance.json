@@ -27,11 +27,11 @@
    "8 BASS_PICK": 0.7884
   },
   "battle_theme": {
-   "1 STRINGS": 0.6898,
-   "2 STRINGS": 0.4233,
-   "2 TRUMPET": 0.6729,
-   "3 BASS_FINGER": 0.8203,
-   "5 STRINGS": 0.42,
+   "1 STRINGS": 0.7631,
+   "2 STRINGS": 0.495,
+   "2 TRUMPET": 0.6849,
+   "3 BASS_FINGER": 0.8834,
+   "5 STRINGS": 0.5244,
    "6 GUITAR_DIST": 1.0
   },
   "blackjack": {
@@ -59,14 +59,14 @@
    "8 WAVE_3": 1.723
   },
   "cyan": {
-   "1 FRENCH_HORN": 1.0743,
-   "1 SHAKUHACHI": 0.2976,
-   "2 WAVE_3": 0.438,
-   "3 STRINGS": 0.3266,
-   "3 WAVE_3": 0.6524,
-   "4 STRINGS": 0.3689,
-   "5 STRINGS": 0.2552,
-   "6 CONTRABASS": 0.6571
+   "1 FRENCH_HORN": 1.1299,
+   "1 SHAKUHACHI": 0.3937,
+   "2 WAVE_3": 0.5522,
+   "3 STRINGS": 0.4384,
+   "3 WAVE_3": 0.858,
+   "4 STRINGS": 0.4288,
+   "5 STRINGS": 0.3393,
+   "6 CONTRABASS": 0.7979
   },
   "dark_world": {
    "3 PIPE_ORGAN": 0.6229,
@@ -79,21 +79,21 @@
    "8 FLUTE": 0.9956
   },
   "day_after": {
-   "1 OBOE": 0.6976,
+   "1 OBOE": 0.7086,
    "2 FLUTE": 1.0,
-   "3 GUITAR_NYLON": 0.6089,
-   "3 HARP": 0.5492,
-   "4 MANDOLIN@PSG": 0.6789,
-   "6 BASS_FINGER": 0.6964
+   "3 GUITAR_NYLON": 0.6176,
+   "3 HARP": 0.7243,
+   "4 MANDOLIN@PSG": 0.6824,
+   "6 BASS_FINGER": 0.7104
   },
   "decisive_battle": {
-   "1 STRINGS": 0.5269,
-   "2 ROCK_ORGAN": 0.5369,
-   "3 BASS_PICK": 0.8235,
-   "5 GUITAR_DIST": 0.9653,
-   "5 STRINGS": 0.6239,
+   "1 STRINGS": 0.509,
+   "2 ROCK_ORGAN": 0.4918,
+   "3 BASS_PICK": 0.7969,
+   "5 GUITAR_DIST": 0.9364,
+   "5 STRINGS": 0.6228,
    "6 GUITAR_DIST": 1.0,
-   "6 ROCK_ORGAN": 0.7774
+   "6 ROCK_ORGAN": 0.7462
   },
   "devils_lab": {
    "1 TRUMPET": 0.6012,
@@ -106,72 +106,72 @@
    "8 WAVE_2": 1.0109
   },
   "esper_world": {
-   "1 PIANO": 1.1118,
-   "2 HARP": 0.5323,
-   "2 PIANO": 1.3287,
-   "3 FLUTE": 0.9501,
-   "4 STRINGS": 0.3918,
-   "5 STRINGS": 0.3769,
-   "6 STRINGS": 0.3253,
-   "7 STRINGS": 0.3731,
-   "8 BASS_PICK": 0.4936
+   "1 PIANO": 1.1171,
+   "2 HARP": 0.6794,
+   "2 PIANO": 1.3225,
+   "3 FLUTE": 0.974,
+   "4 STRINGS": 0.4194,
+   "5 STRINGS": 0.3692,
+   "6 STRINGS": 0.352,
+   "7 STRINGS": 0.3751,
+   "8 BASS_PICK": 0.4937
   },
   "figaro": {
-   "1 STRINGS": 0.5154,
-   "1 TRUMPET": 0.715,
-   "2 STRINGS": 0.5712,
-   "3 STRINGS": 0.4987,
-   "4 TUBA": 0.9725,
-   "5 FRENCH_HORN": 1.0,
-   "6 FRENCH_HORN": 0.9799
+   "1 STRINGS": 0.5392,
+   "1 TRUMPET": 0.6896,
+   "2 STRINGS": 0.574,
+   "3 STRINGS": 0.5278,
+   "4 TUBA": 1.0,
+   "5 FRENCH_HORN": 0.9499,
+   "6 FRENCH_HORN": 0.8768
   },
   "forever_rachel": {
-   "1 HARP": 0.5279,
-   "2 BASS_PICK": 0.7183,
-   "2 HARP": 0.492,
-   "3 FLUTE": 0.6746,
-   "3 FRENCH_HORN": 1.2596,
-   "3 OBOE": 0.624,
-   "4 STRINGS": 1.2937,
-   "5 STRINGS": 0.5647,
-   "6 STRINGS": 0.3303,
-   "7 STRINGS": 0.5177,
-   "8 STRINGS": 0.5121
+   "1 HARP": 0.6148,
+   "2 BASS_PICK": 0.7355,
+   "2 HARP": 0.6365,
+   "3 FLUTE": 0.7159,
+   "3 FRENCH_HORN": 1.2979,
+   "3 OBOE": 0.5939,
+   "4 STRINGS": 1.1489,
+   "5 STRINGS": 0.5548,
+   "6 STRINGS": 0.3278,
+   "7 STRINGS": 0.5332,
+   "8 STRINGS": 0.5055
   },
   "gau": {
-   "1 CELLO": 0.4222,
+   "1 CELLO": 0.5749,
    "2 FLUTE": 1.0,
-   "5 GUITAR_STEEL": 0.4792,
-   "5 STRINGS": 0.4119,
-   "6 GUITAR_STEEL": 0.5602,
-   "6 STRINGS": 0.4153,
-   "7 GUITAR_STEEL": 0.584,
-   "7 HARP": 0.8476,
-   "8 BASS_PICK": 0.7416,
-   "8 GUITAR_STEEL": 0.4529
+   "5 GUITAR_STEEL": 0.6317,
+   "5 STRINGS": 0.5577,
+   "6 GUITAR_STEEL": 0.8417,
+   "6 STRINGS": 0.5414,
+   "7 GUITAR_STEEL": 0.8347,
+   "7 HARP@PSG": 0.8749,
+   "8 BASS_PICK": 0.982,
+   "8 GUITAR_STEEL": 0.7636
   },
   "gestahl": {
-   "1 FRENCH_HORN": 0.9478,
-   "1 TRUMPET": 0.7391,
+   "1 FRENCH_HORN": 0.9782,
+   "1 TRUMPET": 0.6571,
    "2 FRENCH_HORN": 1.0,
-   "2 TRUMPET": 0.7566,
-   "3 STRINGS": 0.542,
-   "4 STRINGS": 0.5094,
-   "5 STRINGS": 0.5206,
-   "6 BELL": 0.7578,
-   "7 BASS_PICK": 0.5966
+   "2 TRUMPET": 0.6709,
+   "3 STRINGS": 0.4839,
+   "4 STRINGS": 0.484,
+   "5 STRINGS": 0.4829,
+   "6 BELL": 0.7096,
+   "7 BASS_PICK": 0.5548
   },
   "grand_finale_2": {
-   "1 FRENCH_HORN": 1.1639,
-   "1 TRUMPET": 0.7797,
-   "2 FRENCH_HORN": 1.1445,
-   "3 STRINGS": 0.6171,
-   "4 STRINGS": 0.383,
-   "5 CONTRABASS": 0.6784
+   "1 FRENCH_HORN": 1.1177,
+   "1 TRUMPET": 0.9022,
+   "2 FRENCH_HORN": 1.2176,
+   "3 STRINGS": 0.8662,
+   "4 STRINGS": 0.5615,
+   "5 CONTRABASS": 0.7653
   },
   "huh": {
-   "1 XYLOPHONE": 0.7315,
-   "2 XYLOPHONE": 0.7976,
+   "1 XYLOPHONE": 0.7402,
+   "2 XYLOPHONE": 0.8039,
    "3 XYLOPHONE": 1.0
   },
   "johnny_c_bad": {
@@ -183,54 +183,54 @@
    "6 PIZZ_BASS": 0.5571
   },
   "kefka": {
-   "1 PIZZ_STRINGS": 0.4668,
-   "1 STRINGS": 0.9628,
-   "2 PIZZ_STRINGS": 0.2059,
-   "2 STRINGS": 0.481,
-   "2 TRUMPET": 0.8891,
-   "3 CONTRABASS": 1.0,
-   "3 PIZZ_STRINGS": 0.4584,
-   "3 STRINGS": 0.4566,
-   "4 FRENCH_HORN": 0.8225,
-   "4 OBOE": 0.5848,
-   "5 FLUTE": 0.8881,
-   "5 FRENCH_HORN": 0.7678,
-   "6 CONTRABASS": 0.97,
-   "6 HARP": 0.5623,
-   "7 HARP": 0.6358,
-   "8 FLUTE": 0.8859
+   "1 PIZZ_STRINGS": 0.4106,
+   "1 STRINGS": 0.8517,
+   "2 PIZZ_STRINGS": 0.1941,
+   "2 STRINGS": 0.3965,
+   "2 TRUMPET": 0.7247,
+   "3 CONTRABASS": 1.078,
+   "3 PIZZ_STRINGS": 0.3828,
+   "3 STRINGS": 0.435,
+   "4 FRENCH_HORN": 0.6609,
+   "4 OBOE": 0.5627,
+   "5 FLUTE": 0.844,
+   "5 FRENCH_HORN": 0.6283,
+   "6 CONTRABASS": 0.772,
+   "6 HARP": 0.4902,
+   "7 HARP": 0.5044,
+   "8 FLUTE": 0.7244
   },
   "kids_run_through_the_city": {
    "1 TOWN_1": 1.0,
-   "2 PIZZ_BASS": 0.5723,
-   "3 GUITAR_NYLON": 0.9226,
-   "4 GUITAR_NYLON": 0.6059,
-   "4 STRINGS": 0.4601,
-   "5 GUITAR_NYLON": 0.6878,
-   "5 STRINGS": 0.4872,
-   "6 TOWN_2": 0.9219,
-   "7 GUITAR_NYLON": 0.7353,
-   "7 STRINGS": 0.5766
+   "2 PIZZ_BASS": 0.5785,
+   "3 GUITAR_NYLON": 0.8783,
+   "4 GUITAR_NYLON": 0.6282,
+   "4 STRINGS": 0.4288,
+   "5 GUITAR_NYLON": 0.7159,
+   "5 STRINGS": 0.4736,
+   "6 TOWN_2": 0.93,
+   "7 GUITAR_NYLON": 0.7968,
+   "7 STRINGS": 0.5782
   },
   "locke": {
-   "1 FRENCH_HORN": 0.8129,
-   "1 STRINGS": 0.3818,
-   "2 FRENCH_HORN": 0.7914,
-   "2 STRINGS": 0.3584,
-   "3 FRENCH_HORN": 0.7186,
-   "3 STRINGS": 0.3615,
-   "4 CONTRABASS": 0.6898,
-   "5 FRENCH_HORN": 1.1515
+   "1 FRENCH_HORN": 0.7277,
+   "1 STRINGS": 0.382,
+   "2 FRENCH_HORN": 0.7321,
+   "2 STRINGS": 0.3805,
+   "3 FRENCH_HORN": 0.7052,
+   "3 STRINGS": 0.3922,
+   "4 CONTRABASS": 0.7132,
+   "5 FRENCH_HORN": 1.0248
   },
   "metamorphosis": {
-   "1 STRINGS": 0.5517,
-   "2 STRINGS": 0.4051,
-   "3 STRINGS": 0.4281,
-   "4 FRENCH_HORN": 0.8239,
-   "4 TRUMPET": 0.4527,
-   "5 FRENCH_HORN": 1.0411,
-   "5 TRUMPET": 0.7646,
-   "6 BASS_FINGER": 0.6165
+   "1 STRINGS": 0.6175,
+   "2 STRINGS": 0.4482,
+   "3 STRINGS": 0.5,
+   "4 FRENCH_HORN": 0.8766,
+   "4 TRUMPET": 0.3799,
+   "5 FRENCH_HORN": 1.0882,
+   "5 TRUMPET": 0.6134,
+   "6 BASS_FINGER": 0.6376
   },
   "mog": {
    "1 FRENCH_HORN": 1.0311,
@@ -245,28 +245,28 @@
    "6 BASS_FINGER": 0.7558
   },
   "mt_kolts": {
-   "1 STRINGS": 0.5367,
-   "2 STRINGS": 0.4263,
-   "3 FRENCH_HORN": 0.8565,
-   "3 ROCK_ORGAN": 0.74,
-   "3 STRINGS": 0.3806,
-   "4 FRENCH_HORN": 1.1131,
-   "4 ROCK_ORGAN": 1.1526,
-   "4 STRINGS": 0.4328,
-   "5 HARP": 0.7795,
-   "6 GUITAR_DIST": 0.6788,
-   "7 BASS_FINGER": 0.7038
+   "1 STRINGS": 0.529,
+   "2 STRINGS": 0.4665,
+   "3 FRENCH_HORN": 0.8539,
+   "3 ROCK_ORGAN": 0.761,
+   "3 STRINGS": 0.3782,
+   "4 FRENCH_HORN": 1.0941,
+   "4 ROCK_ORGAN": 1.0942,
+   "4 STRINGS": 0.4587,
+   "5 HARP": 0.7075,
+   "6 GUITAR_DIST": 0.7309,
+   "7 BASS_FINGER": 0.8454
   },
   "narshe": {
-   "1 STRINGS": 0.2795,
-   "2 STRINGS": 0.2843,
-   "3 PIZZ_BASS": 0.3999,
-   "3 STRINGS": 0.3184,
-   "4 PIANO": 0.9413,
-   "5 PIANO": 1.1882,
-   "6 OBOE": 0.544,
-   "7 STRINGS": 0.2945,
-   "8 HARP": 0.6339
+   "1 STRINGS": 0.2678,
+   "2 STRINGS": 0.273,
+   "3 PIZZ_BASS": 0.3988,
+   "3 STRINGS": 0.3268,
+   "4 PIANO": 0.9215,
+   "5 PIANO": 1.133,
+   "6 OBOE": 0.5103,
+   "7 STRINGS": 0.2881,
+   "8 HARP": 0.7467
   },
   "nighty_night": {
    "1 PIANO": 0.8344,
@@ -295,40 +295,40 @@
    "8 PIANO": 0.2026
   },
   "opening_2": {
-   "1 STRINGS": 0.5058,
-   "2 STRINGS": 0.6289,
-   "3 STRINGS": 0.3851,
-   "4 BELL": 0.708,
-   "4 FRENCH_HORN": 1.0209,
-   "5 FRENCH_HORN": 1.0225,
-   "6 HARP": 0.2052,
-   "6 HARP@PSG": 0.4502,
-   "6 TRUMPET": 0.6817,
-   "7 TUBA": 0.5885,
-   "8 BASS_PICK": 0.7091,
-   "8 FLUTE": 0.7403
+   "1 STRINGS": 0.5094,
+   "2 STRINGS": 0.5981,
+   "3 STRINGS": 0.4209,
+   "4 BELL": 0.7109,
+   "4 FRENCH_HORN": 1.0038,
+   "5 FRENCH_HORN": 1.016,
+   "6 HARP": 0.1032,
+   "6 HARP@PSG": 0.4499,
+   "6 TRUMPET": 0.6328,
+   "7 TUBA": 0.5925,
+   "8 BASS_PICK": 0.7116,
+   "8 FLUTE": 0.7411
   },
   "opening_3": {
-   "1 OBOE": 0.4004,
-   "1 STRINGS": 0.3561,
-   "2 STRINGS": 0.5288,
-   "4 HARP": 0.6873,
-   "4 HARP@PSG": 0.4682,
-   "5 FRENCH_HORN": 0.8424,
-   "5 HARP": 1.0,
-   "6 FRENCH_HORN": 0.602,
-   "6 STRINGS": 0.4634,
-   "8 BASS_FINGER": 0.7968
+   "1 OBOE": 0.4061,
+   "1 STRINGS": 0.3654,
+   "2 STRINGS": 0.531,
+   "4 HARP": 0.5972,
+   "4 HARP@PSG": 0.4808,
+   "5 FRENCH_HORN": 1.0,
+   "5 HARP": 0.8938,
+   "6 FRENCH_HORN": 0.6768,
+   "6 STRINGS": 0.4932,
+   "8 BASS_FINGER": 0.7567
   },
   "overture_1": {
-   "1 HARP": 0.636,
-   "1 STRINGS": 0.6492,
-   "2 HARP": 0.6195,
-   "2 STRINGS": 0.4233,
-   "3 HARP": 0.6367,
-   "3 STRINGS": 0.3979,
-   "4 CONTRABASS": 1.1095,
-   "4 HARP": 0.6363
+   "1 HARP": 0.6141,
+   "1 STRINGS": 0.662,
+   "2 HARP": 0.6145,
+   "2 STRINGS": 0.4503,
+   "3 HARP": 0.6509,
+   "3 STRINGS": 0.4127,
+   "4 CONTRABASS": 1.1261,
+   "4 HARP": 0.6609
   },
   "overture_2": {
    "1 STRINGS": 0.5055,
@@ -337,30 +337,30 @@
    "4 CONTRABASS": 1.0871
   },
   "overture_3": {
-   "1 FLUTE": 0.6494,
-   "1 STRINGS": 0.5721,
-   "1 TRUMPET": 0.9333,
-   "2 GUITAR_NYLON": 0.3184,
-   "2 STRINGS": 0.3826,
-   "3 CONTRABASS": 1.3799,
-   "3 GUITAR_NYLON": 0.7358,
-   "4 FRENCH_HORN": 0.7997,
-   "4 GUITAR_NYLON": 0.5807,
-   "5 FRENCH_HORN": 0.7836,
-   "5 GUITAR_NYLON": 0.5331,
-   "6 GUITAR_NYLON": 0.5841,
-   "7 GUITAR_NYLON": 1.2316,
-   "8 GUITAR_NYLON": 0.4877
+   "1 FLUTE": 0.704,
+   "1 STRINGS": 0.6524,
+   "1 TRUMPET": 0.9863,
+   "2 GUITAR_NYLON": 0.3609,
+   "2 STRINGS": 0.4178,
+   "3 CONTRABASS": 1.4123,
+   "3 GUITAR_NYLON": 0.7769,
+   "4 FRENCH_HORN": 0.7437,
+   "4 GUITAR_NYLON": 0.6802,
+   "5 FRENCH_HORN": 0.7523,
+   "5 GUITAR_NYLON": 0.5845,
+   "6 GUITAR_NYLON": 0.6108,
+   "7 GUITAR_NYLON": 1.075,
+   "8 GUITAR_NYLON": 0.6848
   },
   "phantom_forest": {
    "1 FLUTE": 1.0,
-   "2 STRINGS": 0.5781,
-   "3 STRINGS": 0.4613,
-   "4 STRINGS": 0.3444,
-   "5 VOICE_SYNTH": 0.2329,
-   "6 VOICE_SYNTH": 0.2592,
-   "7 GUITAR_NYLON": 0.9992,
-   "8 PIZZ_BASS": 0.6091
+   "2 STRINGS": 0.5393,
+   "3 STRINGS": 0.4235,
+   "4 STRINGS": 0.3374,
+   "5 VOICE_SYNTH": 0.2241,
+   "6 VOICE_SYNTH": 0.262,
+   "7 GUITAR_NYLON": 0.9039,
+   "8 PIZZ_BASS": 0.5789
   },
   "phantom_train_2": {
    "1 GUITAR_NYLON": 0.4415,
@@ -379,11 +379,11 @@
    "2 FLUTE": 0.7917,
    "2 HARP": 0.9485,
    "3 HARP": 0.9265,
-   "3 STRINGS": 0.4078,
+   "3 STRINGS": 0.358,
    "4 HARP": 0.9789,
-   "4 STRINGS": 0.8355,
+   "4 STRINGS": 0.7865,
    "5 HARP": 0.8335,
-   "5 STRINGS": 0.4508,
+   "5 STRINGS": 0.4502,
    "6 CONTRABASS": 0.85,
    "6 HARP": 0.8239,
    "7 HARP": 0.8617,
@@ -392,55 +392,55 @@
    "8 VOICE_SYNTH": 0.2661
   },
   "relm": {
-   "1 BAGPIPES": 0.9054,
+   "1 BAGPIPES": 0.78,
    "1 FRENCH_HORN": 1.0,
-   "2 FLUTE": 0.7078,
-   "3 OBOE": 0.718,
-   "4 HARP": 0.6222,
-   "5 MANDOLIN": 0.45,
-   "5 MANDOLIN@PSG": 0.7841,
-   "6 STRINGS": 0.3396,
-   "7 STRINGS": 0.3283,
-   "8 STRINGS": 0.2811
+   "2 FLUTE": 0.7858,
+   "3 OBOE": 0.7817,
+   "4 HARP": 0.7349,
+   "5 MANDOLIN": 0.3593,
+   "5 MANDOLIN@PSG": 0.6609,
+   "6 STRINGS": 0.3054,
+   "7 STRINGS": 0.3041,
+   "8 STRINGS": 0.2854
   },
   "rest_in_peace": {
-   "1 FLUTE": 0.6565,
-   "2 STRINGS": 0.3431,
-   "3 STRINGS": 0.3467,
-   "4 STRINGS": 0.3355,
-   "5 CONTRABASS": 1.0726,
-   "6 HARP": 0.7889,
-   "6 HARP@PSG": 0.5653,
-   "7 HARP": 0.7956
+   "1 FLUTE": 0.6718,
+   "2 STRINGS": 0.3284,
+   "3 STRINGS": 0.3386,
+   "4 STRINGS": 0.3365,
+   "5 CONTRABASS": 1.0815,
+   "6 HARP": 0.8515,
+   "6 HARP@PSG": 0.6066,
+   "7 HARP": 0.7911
   },
   "returners": {
-   "1 FRENCH_HORN": 0.8947,
-   "1 TRUMPET": 1.4814,
-   "2 FRENCH_HORN": 0.8029,
-   "2 TRUMPET": 0.6058,
-   "3 STRINGS": 0.728,
-   "4 STRINGS": 0.4685,
-   "4 TRUMPET": 0.6894,
-   "5 CONTRABASS": 2.4989,
-   "5 STRINGS": 0.4049,
-   "7 BASS_PICK": 1.0954
+   "1 FRENCH_HORN": 0.8245,
+   "1 TRUMPET": 1.4812,
+   "2 FRENCH_HORN": 0.7676,
+   "2 TRUMPET": 0.6334,
+   "3 STRINGS": 0.614,
+   "4 STRINGS": 0.4979,
+   "4 TRUMPET": 0.6896,
+   "5 CONTRABASS": 1.6115,
+   "5 STRINGS": 0.4436,
+   "7 BASS_PICK": 1.1136
   },
   "save_them": {
-   "1 STRINGS": 0.8224,
-   "2 TRUMPET": 0.804,
-   "2 TUBA": 0.7884,
-   "3 STRINGS": 0.534,
-   "4 STRINGS": 0.4831,
+   "1 STRINGS": 0.9255,
+   "2 TRUMPET": 0.9286,
+   "2 TUBA": 0.9178,
+   "3 STRINGS": 0.6434,
+   "4 STRINGS": 0.603,
    "7 CONTRABASS": 1.0
   },
   "serpent_trench": {
    "1 FRENCH_HORN": 1.0,
-   "2 STRINGS": 0.5591,
-   "3 STRINGS": 0.5545,
-   "4 STRINGS": 0.2745,
-   "5 STRINGS": 0.1625,
-   "6 STRINGS": 0.1406,
-   "7 CONTRABASS": 0.7964
+   "2 STRINGS": 0.5741,
+   "3 STRINGS": 0.5199,
+   "4 STRINGS": 0.3677,
+   "5 STRINGS": 0.2475,
+   "6 STRINGS": 0.2108,
+   "7 CONTRABASS": 0.8559
   },
   "setzer": {
    "1 STRINGS": 0.6083,
@@ -525,27 +525,27 @@
    "4 WAVE_1": 0.9974
   },
   "troops_march_on": {
-   "1 STRINGS": 0.5621,
-   "2 STRINGS": 0.346,
-   "3 FRENCH_HORN": 1.2,
-   "3 TRUMPET": 0.8956,
-   "4 FRENCH_HORN": 0.7396,
-   "4 TRUMPET": 0.5861,
-   "5 BASS_FINGER": 0.8119
+   "1 STRINGS": 0.6471,
+   "2 STRINGS": 0.4181,
+   "3 FRENCH_HORN": 1.1139,
+   "3 TRUMPET": 0.9657,
+   "4 FRENCH_HORN": 0.7354,
+   "4 TRUMPET": 0.6169,
+   "5 BASS_FINGER": 0.8861
   },
   "under_martial_law": {
-   "1 HARP": 0.536,
-   "2 STRINGS": 0.2468,
-   "3 STRINGS": 0.2477,
-   "4 OBOE": 0.5377,
-   "5 FRENCH_HORN": 1.0441,
-   "6 BASS_FINGER": 0.5585
+   "1 HARP": 0.5911,
+   "2 STRINGS": 0.2478,
+   "3 STRINGS": 0.2506,
+   "4 OBOE": 0.5583,
+   "5 FRENCH_HORN": 1.0777,
+   "6 BASS_FINGER": 0.6555
   },
   "veldt": {
-   "3 STRINGS": 0.3897,
-   "4 CONTRABASS": 0.8512,
-   "5 OBOE": 0.66,
-   "6 CONTRABASS": 1.1187
+   "3 STRINGS": 0.4401,
+   "4 CONTRABASS": 0.8582,
+   "5 OBOE": 0.7466,
+   "6 CONTRABASS": 1.198
   },
   "victory_fanfare": {
    "1 TRUMPET": 1.0,
@@ -557,15 +557,15 @@
   "wedding_waltz_1": {
    "1 FLUTE": 0.7804,
    "2 HARP": 1.0,
-   "3 STRINGS": 0.9013,
-   "4 STRINGS": 0.564,
-   "5 STRINGS": 0.3381,
+   "3 STRINGS": 0.9071,
+   "4 STRINGS": 0.6283,
+   "5 STRINGS": 0.7646,
    "6 CONTRABASS": 0.8349
   },
   "wedding_waltz_2": {
-   "1 STRINGS": 0.8231,
-   "2 STRINGS": 0.559,
-   "3 STRINGS": 0.5193,
+   "1 STRINGS": 0.923,
+   "2 STRINGS": 0.6439,
+   "3 STRINGS": 0.6183,
    "4 CONTRABASS": 1.0
   },
   "wedding_waltz_3": {
@@ -579,9 +579,9 @@
   },
   "wedding_waltz_4": {
    "1 STRINGS": 1.0,
-   "2 STRINGS": 0.6456,
-   "3 STRINGS": 0.5431,
-   "4 CONTRABASS": 0.9495
+   "2 STRINGS": 0.6793,
+   "3 STRINGS": 0.5684,
+   "4 CONTRABASS": 0.8764
   }
  }
 }

@@ -57,11 +57,6 @@ ovlFull
             JP      NZ, .loop
             JP      adpcmFunc.done
 
-ovlClip
-            SBC     A
-            XOR     $7F
-            RET
-
 ovlTakeStub
             XOR     A
             LD      (PITCH_REFR), A
@@ -70,7 +65,7 @@ ovlTakeStub
 
 ovlVoiceStub
             POP     IX
-            JP      pitchFunc.loop
+            JP      pitchFunc.pass
 
 ovlUsed
 

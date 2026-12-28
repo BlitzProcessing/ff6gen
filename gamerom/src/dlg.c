@@ -74,11 +74,18 @@ static void tr_push_codes(TextRd *r, const u8 *s)
     r->n = len;
 }
 extern const u8 char_name_tbl[64 * 6];
-static void tr_push_name(TextRd *r, u8 c)
+const u8 *char_name_now(u8 c, u16 *n)
 {
     const u8 *s = chars[c].name[0] ? chars[c].name : &char_name_tbl[c * 6];
     u16 len = 0;
     while (len < 6 && s[len] && s[len] != 0xff) len++;
+    *n = len;
+    return s;
+}
+static void tr_push_name(TextRd *r, u8 c)
+{
+    u16 len;
+    const u8 *s = char_name_now(c, &len);
     for (u16 i = 0; i < len; i++) r->buf[len - 1 - i] = s[i];
     r->n = len;
 }
@@ -377,15 +384,18 @@ static u32 hud_cur_reg[4];
 static volatile u32 hud_cur_reg0, hud_cur_reg0_n;
 void hud_hint(void);
 
-void fw_hint(void);
+void fw_hint(void); void fw_hint_win(void);
+extern const s8 fw_seq[2][272];
+const s8 *volatile fw_p;
 const s16 fw_tab[16] = { 0, 1, 1, 2, 2, 2, 1, 1, 0, -1, -1, -2, -2, -2, -1, -1 };
 static bool fw_on;
 volatile s16 fw_next, fw_base;
-volatile u8 fw_ph, fw_win, fw_shn, fw_shc, fw_sh[29];
+volatile u8 fw_shn, fw_shc, fw_sh[29], fw_left;
+static u8 fw_ch;
 static void fw_top(void)
 {
     u8 ph = (vtimer >> 1) + fw_base;
-    fw_ph = ph;
+    fw_p = &fw_seq[ph & 1][ph & 14];
     fw_next = fw_base + fw_tab[(ph + 2) & 15];
     *(vu32 *)VDP_CTRL_PORT = VDP_WRITE_VSRAM_ADDR(0);
     *(vu16 *)VDP_DATA_PORT = fw_base + max(0, fw_tab[ph & 15]);
@@ -467,7 +477,8 @@ void hud_vint(void)
     if (!hud_on) return;
     if (fw_on) {
         fw_top();
-        fw_win = hud_h || hud_bar_on;
+        SYS_setHIntCallback(fw_ch ? fw_hint_win : fw_hint);
+        fw_left = fw_ch;
         fw_shn = 0;
         fw_shc = fw_sh[0];
         *(vu32 *)VDP_CTRL_PORT = hud_cram_cmd;
@@ -719,7 +730,7 @@ void hud_resume(void)
 {
     SYS_disableInts();
     hud_on = hud_want;
-    SYS_setHIntCallback(!hud_want ? NULL : fw_on ? fw_hint : hud_hint);
+    SYS_setHIntCallback(!hud_want ? NULL : fw_on ? fw_hint_win : hud_hint);
     VDP_setHIntCounter(fw_on ? 1 : hud_s.ln[0]);
     fw_shn = 0;
     hud_top();
@@ -738,7 +749,9 @@ static void hud_rebuild(void)
     else if (hud_h) row[hud_y0] = 6;
     if (hud_h && hud_y0 + hud_h < 28) row[hud_y0 + hud_h] = 5;
     memcpy((u8 *)hud_row, row, sizeof(row));
-    for (u16 r = 0, k = 5; r < 29; r++) { if (row[r]) k = row[r]; fw_sh[r] = k; }
+    u8 ch = 0;
+    for (u16 r = 0, k = 5; r < 29; r++) { if (row[r]) { if (r && row[r] != k) ch++; k = row[r]; } fw_sh[r] = k; }
+    fw_ch = ch;
     hud_schedule();
     bool want = hud_h || hud_bar_on || fw_on;
     if (want == hud_want && (hud_on || btl_curtain_on || !want)) return;
@@ -852,7 +865,7 @@ u8 ascii_ff6(char c)
     return c >= 'A' && c <= 'Z' ? 0x20 + c - 'A' : c >= 'a' && c <= 'z' ? 0x3a + c - 'a' :
            c >= '0' && c <= '9' ? 0x54 + c - '0' : c == '.' ? 0x65 : c == ',' ? 0x66 : c == '?' ? 0x5f :
            c == '!' ? 0x5e : c == '(' ? 0x6b : c == ')' ? 0x6c : c == '-' ? 0x64 : c == '/' ? 0x60 : c == ':' ? 0x61 :
-           c == '\'' ? 0x63 : c == '\n' ? 0x01 : 0x7f;
+           c == '\'' ? 0x63 : c == '#' ? 0x69 : c == '\n' ? 0x01 : 0x7f;
 }
 void dlg_open_ascii(const char *s, u16 flags)
 {

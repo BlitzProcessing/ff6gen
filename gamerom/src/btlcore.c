@@ -35,12 +35,19 @@ static bool miss_if_immune_shown;
 static u16 miss_now;
 static u8 ntargets;
 u8 btl_dog, btl_dog_from;
+u16 btl_golem_hp;
+static u8 golem_t;
 u16 btl_cover;
 u8 btl_protected, btl_coverer;
 static u8 love[BTL_N], lover[BTL_N];
 static u16 controlling, seizing;
 static u16 za6;
 
+COLD_OS u8 atk_mp(u8 id)
+{
+    if (id == 0x99) return game_time[0] * 2 + (game_time[1] >= 30);
+    return magic_prop[id][5];
+}
 u8 btl_mp_cost(u8 who, u8 cost)
 {
     if (who >= 4) return cost;
@@ -190,6 +197,7 @@ static bool check_miss(u8 a, u8 t)
     if ((A.f1 & 0x04) && !(((e->st[0] ^ e->mflags) & 0x80))) goto missed;
     if ((cmd_b5 == CMD_FIGHT || cmd_b5 == CMD_CAPTURE) && A.special == 0xff && ntargets == 1 && t < 4) {
         if ((e->st[3] & ST4_INTERCEPTOR) && rand_carry()) { fe = 0x40; goto missed; }
+        if (btl_golem_hp) { fe = 0x20; goto missed; }
     }
     if (A.f3 & 0x20) return FALSE;
     if (A.f3 & 0x40) {
@@ -234,6 +242,11 @@ missed:
             u8 k = btl_randa(n), i = 0;
             for (; i < 8; i++) if (((g >> i) & 1) && !k--) break;
             btl_res.block[t] = i + 1;
+            if (i == 5) {
+                memset(A.status, 0, 4);
+                golem_t = t;
+                return FALSE;
+            }
             if (i == 6) {
                 memset(A.status, 0, 4);
                 btl_dog = t;
@@ -289,6 +302,53 @@ static void set_retal(u8 a, u8 t)
 }
 
 static u8 steal_item(u8 a, u8 t);
+static void miss_target(u8 t) { miss_now = BTL_MASK(t); btl_res.miss |= miss_now; }
+static u8 rand_bit(u8 m)
+{
+    u8 n = count_bits(m), b = 1;
+    if (!n) return 0;
+    for (n = btl_randa(n); ; b <<= 1) if ((m & b) && !n--) return b;
+}
+static COLD_OS __attribute__((noinline)) void target_effect2(u8 a, u8 t)
+{
+    BtlEnt *s = &btl_ent[a], *e = &btl_ent[t];
+    switch (A.special) {
+    case 0x1f: e->level = (e->level + 1) >> 1; break;
+    case 0x20:
+        s->set[3] |= ST4_HIDE; s->set[0] |= ST1_DEAD;
+        s->hp = s->mp = 0;
+        e->mp = e->max_mp;
+        break;
+    case 0x21:
+        for (u16 k = 0; k < 4; k++) {
+            u8 x = s->st[k], y = e->st[k];
+            if (k == 3) { x &= ~ST4_INTERCEPTOR; y &= ~ST4_INTERCEPTOR; }
+            e->set[k] = s->clr[k] = x & ~y;
+            s->set[k] = e->clr[k] = y & ~x;
+        }
+        break;
+    case 0x25: if (e->st[3] & ST4_FLOAT) miss_target(t); break;
+    case 0x26:
+        e->weak = rand_bit(0xff);
+        e->nul = ~e->weak;
+        e->absorb = rand_bit(e->nul);
+        break;
+    case 0x2b: e->aa1 ^= 0x20; break;
+    case 0x35:
+        if (e->mflags & 0x80) { e->set[0] &= ~ST1_DEAD; e->hp = e->max_hp; }
+        break;
+    case 0x3b: {
+        u8 n = 0, k = 0;
+        for (u16 i = 0; i < 4; i++) { n += count_bits(A.status[i]); e->set[i] = e->clr[i] = 0; }
+        if (!n) break;
+        for (n = btl_randa(n); n >= count_bits(A.status[k]); k++) n -= count_bits(A.status[k]);
+        e->set[k] = rand_bit(A.status[k]);
+        break;
+    }
+    case 0x40: e->hp = 1; break;
+    }
+}
+
 static void target_effect(u8 a, u8 t)
 {
     switch (A.special) {
@@ -383,7 +443,7 @@ static void target_effect(u8 a, u8 t)
         btl_ent[t].hp = btl_ent[t].max_hp;
         btl_ent[t].mp = btl_ent[t].max_mp;
         break;
-    default: break;
+    default: target_effect2(a, t); break;
     }
 }
 
@@ -396,7 +456,7 @@ static u16 calc_dmg_mod(u8 a, u8 t)
     bool phys = (A.f2 & 0x80) ? FALSE : (A.f1 & 0x01);
     if (!(A.f1 & 0x20)) {
         u8 def = phys ? e->def : e->mdef;
-        if (t == btl_dog && def != 255) def = 0xc0;
+        if ((t == btl_dog || t == golem_t) && def != 255) def = 0xc0;
         u8 m = def == 255 ? 0 : 255 - def;
         d = ((u32)d * m >> 8) + 1;
         if (e->st[2] & (phys ? ST3_SAFE : ST3_SHELL)) d = ((u32)d * 170 >> 8) + 1;
@@ -442,7 +502,8 @@ static void calc_target_dmg(u8 a, u8 t)
             if (flip && (A.f3 & 0x02)) heal = !heal;
         }
         if (A.elem) {
-            if (e->absorb & A.elem) heal = !heal;
+            if (!(A.elem & ~btl_vars[24])) d = 0;
+            else if (e->absorb & A.elem) heal = !heal;
             else if (e->nul & A.elem) d = 0;
             else if (e->half & A.elem) d >>= 1;
             else if ((e->weak & A.elem) && !(d & 0x8000)) d <<= 1;
@@ -454,7 +515,7 @@ static void calc_target_dmg(u8 a, u8 t)
         d = (mulu_hw(d, k) >> 6) + 1;
         if (d >= 501) btl_wpn.anim = d >= 1001 ? 0x5c : 0x5b;
     }
-    if ((A.f1 & 0x01) && t != btl_dog) {
+    if ((A.f1 & 0x01) && t != btl_dog && t != golem_t) {
         if (btl_ent[a].st[0] & ST1_ZOMBIE) {
             u8 r = btl_rand();
             if (r < 0x10) e->set[0] |= ST1_POISON;
@@ -558,7 +619,7 @@ static void apply_dmg(u8 a, u8 t)
     if (btl_res.taken[t] != BTL_NONE && (btl_invincible & BTL_MASK(t))) btl_res.taken[t] = 0;
     u16 tk = btl_res.taken[t], hl = btl_res.healed[t];
     s32 taken = tk == BTL_NONE ? 0 : tk, healed = hl == BTL_NONE ? 0 : hl;
-    if (t == btl_dog) taken = 0;
+    if (t == btl_dog || t == golem_t) taken = 0;
     s32 net = healed - taken;
     if (DBG)
         dbg_log_put(3, a, (u32)(t | (mp ? 0x80 : 0)) << 16 | ((u16)(s16)net), 0);
@@ -583,7 +644,11 @@ static void apply_dmg(u8 a, u8 t)
 static void exec_dmg(u8 a)
 {
     for (u16 t = 0; t < BTL_N; t++)
-        if (btl_res.taken[t] != BTL_NONE || btl_res.healed[t] != BTL_NONE) apply_dmg(a, t);
+        if (btl_res.taken[t] != BTL_NONE || btl_res.healed[t] != BTL_NONE) {
+            apply_dmg(a, t);
+            if (t == golem_t && btl_res.taken[t] != BTL_NONE)
+                btl_golem_hp = btl_golem_hp > btl_res.taken[t] ? btl_golem_hp - btl_res.taken[t] : 0;
+        }
 }
 
 #define steal_items (BTL_CORE->steal)
@@ -591,7 +656,10 @@ void btl_set_steal(u8 i, u8 rare, u8 common) { steal_items[i][0] = rare; steal_i
 static u8 steal_item(u8 a, u8 t)
 {
     btl_res.steal_msg = 2;
-    if (t < 4) return 0xff;
+    if (t < 4) {
+        if (a >= 4 && btl_rand() < 0xc0) btl_res.steal_msg = 4;
+        return 0xff;
+    }
     u8 *s = steal_items[t];
     if (s[0] == 0xff && s[1] == 0xff) { btl_res.steal_msg = 3; return 0xff; }
     s16 chance = btl_ent[a].level + 50;
@@ -765,7 +833,8 @@ static COLD_OS __attribute__((noinline)) void weapon_effect(u8 a)
     case 0x09: {
         dmg_mod = FALSE;
         A.f3 |= 0x20;
-        u8 r = btl_rand(), d1 = (u16)(r & 15) % 6, d2 = (u16)r % 0x60 >> 4, d3 = 0x0f, n = 1;
+        u8 r = btl_rand(), d1 = r & 15, d2 = (u16)r % 0x60 >> 4, d3 = 0x0f, n = 1;
+        while (d1 > 5) d1 -= 6;
         u16 p = (d1 + 1) * (d2 + 1);
         if (A.hit >= 3) {
             d3 = (u16)game_time[3] % 6;
@@ -794,6 +863,83 @@ static COLD_OS __attribute__((noinline)) void weapon_effect(u8 a)
         A.f3 |= 0x01;
         break;
     }
+}
+
+static u8 multi_shots;
+static COLD_OS __attribute__((noinline)) u16 lore_effect(u8 a, u16 targets)
+{
+    BtlEnt *e = &btl_ent[a];
+    u16 out = 0;
+    multi_shots = 0;
+    switch (A.special) {
+    case 0x11: btl_golem_hp = e->hp; break;
+    case 0x49:
+        btl_weapon_spell = btl_randa(25);
+        btl_weapon_spell += btl_weapon_spell < 11 ? 0x36 : 0x38;
+        btl_weapon_own = TRUE;
+        break;
+    case 0x1a: A.f1 |= 0x60; dmg_mod = FALSE; A.dmg = 1000; break;
+    case 0x1b: A.f1 |= 0x60; dmg_mod = FALSE; A.dmg = e->hp; break;
+    case 0x1c:
+        for (u16 t = 0; t < BTL_N; t++) if (!(btl_ent[t].st[2] & ST3_REFLECT)) out |= BTL_MASK(t);
+        break;
+    case 0x1d: {
+        u16 r = (u16)(gil >> 8) % 10;
+        A.hit = (u16)(r << 8 | (u8)gil) % 10;
+        break;
+    }
+    case 0x1e: {
+        dmg_mod = FALSE;
+        u32 d = steps_taken >> 5;
+        A.dmg = d > 0xffff ? 0xffff : d;
+        break;
+    }
+    case 0x29: out = (btl_rand() & 0x0f); out |= (u16)(btl_rand() & 0x3f) << 8; break;
+    case 0x2a: {
+        u8 n = count_bits(targets), k = 0;
+        dmg_mod = FALSE;
+        if (!n) break;
+        for (u8 r = btl_randa(n); k < BTL_N; k++) if ((targets & BTL_MASK(k)) && !r--) break;
+        A.dmg = divu_hw(mulu_hw(btl_ent[k].level, A.power), n);
+        break;
+    }
+    case 0x2c: multi_shots = 8; break;
+    case 0x31: {
+        u8 b = rand_bit(~btl_vars[24]), k = 0;
+        if (!b) { out = 0xffff; break; }
+        btl_vars[24] |= b;
+        while (b >>= 1) k++;
+        btl_res.msg = 55 + k;
+        break;
+    }
+    case 0x3d: dmg_mod = FALSE; A.dmg = e->max_hp - e->hp; break;
+    }
+    return out;
+}
+static COLD_OS __attribute__((noinline)) void multi_shot(u8 a)
+{
+    u16 cand = btl_targetable & (a < 4 ? 0x3f00 : 0x000f), tg = 0, hit = 0;
+    u8 n = count_bits(cand);
+    A.f2 |= 0x22;
+    A.dmg >>= 1;
+    for (u8 s = multi_shots; s && n; s--) {
+        u8 k = btl_randa(n), t = 0;
+        for (; t < BTL_N; t++) if ((cand & BTL_MASK(t)) && !k--) break;
+        tg |= BTL_MASK(t);
+        if (check_miss(a, t)) continue;
+        miss_now = 0;
+        set_retal(a, t);
+        magic_status_effect(t);
+        target_effect(a, t);
+        if (miss_now) continue;
+        hit |= BTL_MASK(t);
+        calc_target_dmg(a, t);
+    }
+    btl_res.targets = tg;
+    btl_res.hit = hit;
+    btl_res.miss &= ~hit;
+    exec_dmg(a);
+    update_status();
 }
 
 static void exec_attack(u8 a, u16 targets)
@@ -836,6 +982,8 @@ static void exec_attack(u8 a, u16 targets)
     if (!(zb3 & 0x20) && (ae->aa1 & 0x20)) A.dmg >>= 1;
     if (A.special == 0x19) { dmg_mod = FALSE; zbc = 0; A.dmg = ae->hp; }
     if (A.special < 0x10) weapon_effect(a);
+    u16 out = lore_effect(a, targets);
+    if (multi_shots) { multi_shot(a); return; }
     u16 drop = 0;
     if (A.special == 0x15) {
         A.f1 |= 0x60; dmg_mod = FALSE;
@@ -847,7 +995,7 @@ static void exec_attack(u8 a, u16 targets)
         ae->set[3] |= ST4_HIDE; ae->set[0] |= ST1_DEAD;
         ae->hp = ae->mp = 0;
     }
-    u16 hit = possess_miss ? 0 : targets & ~drop;
+    u16 hit = possess_miss ? 0 : targets & ~drop & ~out;
     for (s16 t = BTL_N - 1; t >= 0; t--)
         if ((hit & BTL_MASK(t)) && check_miss(a, t)) hit &= ~BTL_MASK(t);
     if (((ae->mflags & 0x40) && (ae->st[0] & ST1_IMP)) || !(zb3 & 0x02) ||
@@ -855,23 +1003,20 @@ static void exec_attack(u8 a, u16 targets)
         zbc += 2;
         btl_res.crit = TRUE;
     }
-    u16 base = A.dmg;
     A.dmg = apply_mult(A.dmg);
     if ((A.f2 & 0x40) && !(btl_ent[a].st[0] & ST1_DEAD)) btl_ent[a].set[0] |= ST1_DEAD;
     for (s16 t = BTL_N - 1; t >= 0; t--) {
         if (!(hit & BTL_MASK(t))) continue;
         hit &= ~BTL_MASK(t);
         if (A.special != 0x23 && A.special != 0x57 && a != t) set_retal(a, t);
+        if ((A.f1 & 0x01) && (btl_back_mask & BTL_MASK(t))) zbc++;
         miss_now = 0;
         magic_status_effect(t);
         target_effect(a, t);
         if (miss_now) continue;
         hit |= BTL_MASK(t);
         if (t < 4 && a != t && (A.f1 & 0x01) && (btl_ent[t].retal_flags & 0x01)) { btl_retort_hit |= 1 << t; btl_retort_from[t] = a; }
-        u16 dm = A.dmg;
-        if ((A.f1 & 0x01) && (btl_back_mask & BTL_MASK(t))) A.dmg = (u32)A.dmg + (base >> 1) > 0xffff ? 0xffff : A.dmg + (base >> 1);
         calc_target_dmg(a, t);
-        A.dmg = dm;
     }
     btl_res.hit = hit;
     exec_dmg(a);
@@ -886,7 +1031,7 @@ static void begin(u8 cmd, u8 atk)
     for (u16 t = 0; t < BTL_N; t++) btl_res.taken[t] = btl_res.healed[t] = BTL_NONE;
     btl_res.stolen = 0xff;
     btl_res.msg = 0xff;
-    btl_dog = 0xff;
+    btl_dog = golem_t = 0xff;
     btl_cover = za6 = 0;
     memset(btl_refl_to, 0xff, BTL_N);
     memset(&btl_refl, 0, sizeof(btl_refl));
@@ -1103,7 +1248,7 @@ void btl_attack(u8 a, u8 cmd, u8 id, u16 targets)
     if (cmd == CMD_CAPTURE && A.power) A.special = 0x52;
     if (btl_sketch_source) ;
     else if ((cmd != CMD_MAGIC && cmd != 0x0c && cmd != 0x17 && cmd != 0x19) || btl_free_cast) A.mp = 0;
-    else A.mp = btl_mp_cost(a, A.mp);
+    else A.mp = btl_mp_cost(a, id == 0x99 && a < 4 ? atk_mp(id) : A.mp);
     btl_free_cast = FALSE;
     exec_attack(a, targets);
     if (cmd == CMD_JUMP && btl_jump_left) return;
@@ -1150,13 +1295,17 @@ static void calc_equip(const Char *c, Equip *q)
         for (u16 j = 0; j < ITEM_PROTECT3_N; j++)
             if (item_protect3[j][0] == eq[k]) q->immune3 |= item_protect3[j][1];
         q->st3 |= ip[8];
-        for (u16 r = 0; r < 5; r++) q->relic[r] |= ip[9 + r] & (r == 0 ? 0xff : 0xff);
+        for (u16 r = 0; r < 5; r++) q->relic[r] |= ip[9 + r];
+        if (q->relic[0] & 0x02) {
+            if (!(q->relic[2] & 0x02)) q->relic[0] &= ~0x02;
+            q->relic[2] |= 0x02;
+        }
         u16 boost = ip[16] | ip[17] << 8;
         for (u16 j = 0; j < 4; j++, boost >>= 4) q->st[j] += (boost & 8) ? -(boost & 7) : (boost & 7);
         q->ev += evade_tbl[ip[26] & 15];
         q->mev += evade_tbl[ip[26] >> 4];
         u8 pow = ip[20];
-        bool imp_item = ip[2] & 0x40, imp = c->status1 & ST1_IMP;
+        bool imp_item = (ip[2] & 0x40) != 0, imp = (c->status1 & ST1_IMP) != 0;
         if (imp != imp_item) pow = 1;
         if ((ip[0] & 7) == 1) {
             if (k >= 2) continue;
@@ -1253,7 +1402,7 @@ void btl_core_char(u8 i, const Char *c, u8 row_back)
     Equip q;
     calc_equip(c, &q);
     e->present = TRUE;
-    e->hp = c->hp; e->mp = c->mp; e->max_hp = c->max_hp; e->max_mp = c->max_mp;
+    e->hp = c->hp; e->mp = c->mp; e->max_hp = char_max(c, FALSE); e->max_mp = char_max(c, TRUE);
     e->level = c->level;
     e->st[0] = c->status1;
     e->set[1] = q.st2;

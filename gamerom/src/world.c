@@ -283,10 +283,12 @@ static void camera(bool all)
         }
         put_tm = DMA_QUEUE;
     } else {
-        while (mx > cam_mx) { cam_mx++; put_column(cam_mx + 31); }
-        while (mx < cam_mx) { cam_mx--; put_column(cam_mx); }
-        while (my > cam_my) { cam_my++; put_row(cam_my + 15); }
-        while (my < cam_my) { cam_my--; put_row(cam_my); }
+        s8 d;
+        while ((d = mx - cam_mx) > 0) { cam_mx++; put_column(cam_mx + 31); }
+        while ((d = mx - cam_mx) < 0) { cam_mx--; put_column(cam_mx); }
+        while ((d = my - cam_my) > 0) { cam_my++; put_row(cam_my + 15); }
+        while ((d = my - cam_my) < 0) { cam_my--; put_row(cam_my); }
+        cam_mx = mx; cam_my = my;
         if (lm_new) lm_redraw(lm_old, k);
     }
     if (!wflight || fl_air) VDP_setHorizontalScrollVSync(BG_B, -(wcam_x & 511));
@@ -519,7 +521,10 @@ static bool check_battle(void)
     u8 r = (world_battle_rate[sec] >> (2 * rate_sel[bgi])) & 3;
     if (r == 3) return FALSE;
     if (DBGV(dbg_no_battles)) return FALSE;
-    u32 c = (u32)battle_counter + rate_tbl[r];
+    extern u16 charm_rate(u16 rate);
+    const u16 rate = charm_rate(rate_tbl[r]);
+    if (!rate) return FALSE;
+    u32 c = (u32)battle_counter + rate;
     battle_counter = c > 0xff00 ? 0xff00 : c;
     if (battle_rng() >= (battle_counter >> 8)) return FALSE;
     u8 g = battle_grp_rng();
@@ -1415,7 +1420,7 @@ done:
     VDP_updateSprites(1, DMA);
     map_load_pending = TRUE;
 }
-void world_flight(u8 tx, u8 ty) { flight_run(tx, ty, FALSE); }
+void world_flight(u8 tx, u8 ty) { u8 pg = bank7_page; bank7_set(11); flight_run(tx, ty, FALSE); bank7_set(pg); }
 
 __attribute__((used, externally_visible)) const u16 *volatile crash_cur, *volatile crash_nxt;
 void crash_hint(void);
@@ -1554,7 +1559,9 @@ static void air_landed(void)
 
 volatile u8 dbg_ride DBG_RAM;
 
-void world_run(u8 tx, u8 ty, u8 facing)
+static void world_loop(u8 tx, u8 ty, u8 facing);
+void world_run(u8 tx, u8 ty, u8 facing) { u8 pg = bank7_page; bank7_set(11); world_loop(tx, ty, facing); bank7_set(pg); }
+static void world_loop(u8 tx, u8 ty, u8 facing)
 {
     extern void mosaic_off(void);
     extern void get_top_char(void);

@@ -28,7 +28,8 @@ try {
     }
     Remove-Item out\src\*.o, out\src\*.d, out\*.o, out\*.d -ErrorAction SilentlyContinue
     $mk = "build.mk"
-    cmd /c "cd /d `"$here\$Project`" && `"$env:GDK\bin\make.exe`" -f `"$mk`" release SIZEBND=echo `"EXTRA_FLAGS=-DRELEASE=1 -DDEMO=1`" `"LDSCRIPT=md_flat.ld`" 2>&1" | Out-Host
+    $jobs = [Math]::Max(1, [Math]::Min([int]$env:NUMBER_OF_PROCESSORS, 32))
+    cmd /c "cd /d `"$here\$Project`" && `"$env:GDK\bin\make.exe`" -j$jobs -f `"$mk`" release SIZEBND=echo `"EXTRA_FLAGS=-DRELEASE=1 -DDEMO=1`" `"LDSCRIPT=md_flat.ld`" 2>&1" | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "make failed" }
     if (Test-Path out\short_objs.txt) {
         python "$PSScriptRoot\tools\short_ram.py" ($env:GDK -replace '\\', '/') | Out-Host

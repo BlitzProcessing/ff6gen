@@ -29,12 +29,12 @@ hud_hint:
     bmi.w   hud_late
     tst.b   hud_off
     bne.w   hud_late
-    bsr.s   hud_do
     move.w  #0x8A00,%d1
-    move.b  1(%a0),%d1
-    sub.b   (%a0),%d1
+    move.b  2(%a0),%d1
+    sub.b   1(%a0),%d1
     subq.b  #1,%d1
     move.w  %d1,0xC00004
+    bsr.s   hud_do
     move.l  %a0,hud_p
     movem.l (%sp)+,%d0-%d2/%a0
     rte
@@ -45,11 +45,16 @@ hud_do:
     moveq   #7,%d1
     and.w   %d2,%d1
     beq.s   2f
-    move.l  hud_cram_cmd,0xC00004
     add.w   %d1,%d1
     move.l  %a0,-(%sp)
     lea     hud_col-2,%a0
-    move.w  0(%a0,%d1.w),0xC00000
+    move.w  0(%a0,%d1.w),%d1
+    .set    HC_END,0x7E
+    lea     0xC00000,%a0
+1:  cmp.b   #HC_END,9(%a0)
+    bcs.s   1b
+    move.l  hud_cram_cmd,4(%a0)
+    move.w  %d1,(%a0)
     movea.l (%sp)+,%a0
 2:  lsr.w   #3,%d2
     beq.s   2f
@@ -281,6 +286,24 @@ blue_wide:
 fw_hint:
     move.l  #0x40000010,0xC00004
     move.w  fw_next,0xC00000
+    move.l  %a0,-(%sp)
+    move.l  %d0,-(%sp)
+    moveq   #0,%d0
+    move.b  0xC00008,%d0
+    move.l  fw_p,%a0
+    move.b  0(%a0,%d0.w),%d0
+    ext.w   %d0
+    add.w   fw_base,%d0
+    move.w  %d0,fw_next
+    move.l  (%sp)+,%d0
+    move.l  (%sp)+,%a0
+    rte
+
+    .globl fw_hint_win
+    .align 2
+fw_hint_win:
+    move.l  #0x40000010,0xC00004
+    move.w  fw_next,0xC00000
     movem.l %d0-%d1/%a0,-(%sp)
     moveq   #0,%d0
     move.b  fw_shn,%d0
@@ -289,32 +312,68 @@ fw_hint:
     add.w   %d0,%d0
     lea     hud_col-2,%a0
     move.w  0(%a0,%d0.w),0xC00000
-    moveq   #0,%d0
+    subq.b  #1,fw_left
+    bne.s   3f
+    move.l  #fw_hint,hintCaller+2
+3:  moveq   #0,%d0
 1:  move.b  0xC00008,%d0
+    move.l  fw_p,%a0
+    move.b  0(%a0,%d0.w),%d1
+    ext.w   %d1
+    add.w   fw_base,%d1
+    move.w  %d1,fw_next
     subq.b  #1,%d0
     or.b    #1,%d0
     addq.b  #3,%d0
-    tst.b   fw_win
-    beq.s   3f
-    move.w  %d0,%d1
-    lsr.w   #3,%d1
+    lsr.w   #3,%d0
     lea     fw_sh,%a0
-    move.b  0(%a0,%d1.w),%d1
-    cmp.b   fw_shc,%d1
+    move.b  0(%a0,%d0.w),%d0
+    cmp.b   fw_shc,%d0
     beq.s   2f
-    move.b  %d1,fw_shc
-    move.b  %d1,fw_shn
-    bra.s   3f
-2:  clr.b   fw_shn
-3:  add.b   fw_ph,%d0
-    and.w   #15,%d0
-    add.w   %d0,%d0
-    lea     fw_tab,%a0
-    move.w  0(%a0,%d0.w),%d0
-    add.w   fw_base,%d0
-    move.w  %d0,fw_next
+    move.b  %d0,fw_shc
+    move.b  %d0,fw_shn
     movem.l (%sp)+,%d0-%d1/%a0
     rte
+2:  clr.b   fw_shn
+    movem.l (%sp)+,%d0-%d1/%a0
+    rte
+    .globl fw_seq
+fw_seq:
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   1,2,2,1,1,0,0,-1,-1,-2,-2,-1,-1,0,0,1
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .byte   2,2,2,1,1,-1,-1,-2,-2,-2,-2,-1,-1,1,1,2
+    .align 2
 
     .globl logo_hint
     .align 2

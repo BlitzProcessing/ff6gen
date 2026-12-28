@@ -1,9 +1,10 @@
 ﻿#include "game.h"
 
 #define VERSION "v0.23.0"
+#define DEMO_VERSION "v0.24.0"
 
 #ifdef DEMO
-const char *version_text(void) { return "FF6GEN demo V0.23"; }
+const char *version_text(void) { return "FF6GEN demo V0.24"; }
 #else
 const char *version_text(void)
 {
@@ -21,9 +22,15 @@ const char *version_text(void)
 }
 #endif
 
+#ifdef DEMO
+#define THIS_VERSION DEMO_VERSION
+#else
+#define THIS_VERSION VERSION
+#endif
+
 void version_bytes(u8 *out)
 {
-    const char *v = VERSION + 1;
+    const char *v = THIS_VERSION + 1;
     for (u16 k = 0; k < 3; k++) {
         u8 n = 0;
         while (*v >= '0' && *v <= '9') n = n * 10 + (*v++ - '0');

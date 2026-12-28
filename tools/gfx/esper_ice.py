@@ -52,58 +52,43 @@ def snes_region(disasm, mid=0x2A):
     return out, ice, esper, sub
 def to8(a):
     return (a * 255 // 31).astype(np.uint8)
-def bake(disasm, mid):
-
-    from snesgfx import pack_md_tile
-    import colorconv as cc
-    rgb, ice, esper, _ = snes_region(disasm, mid)
-    ex, ey = EX, EY
-    groups = {}
-    for y in range(32):
-        for x in range(32):
-            if esper[ey + y, ex + x]: groups.setdefault(tuple(int(v) for v in to8(rgb[ey + y, ex + x])), []).append((y, x))
-    g = [(np.array(k, float), v) for k, v in sorted(groups.items())]
-    def cost(a, b):
-        m = (a[0] * len(a[1]) + b[0] * len(b[1])) / (len(a[1]) + len(b[1]))
-        return len(a[1]) * cc.cie94_sq(a[0], m) + len(b[1]) * cc.cie94_sq(b[0], m)
-    n0 = len(g)
-    while len(g) > 15:
-        k, l = min(((k, l) for k in range(len(g)) for l in range(k)), key=lambda q: (cost(g[q[0]], g[q[1]]), q))
-        a, b = g[k], g[l]
-        n = len(a[1]) + len(b[1])
-        g[k] = ((a[0] * len(a[1]) + b[0] * len(b[1])) / n, a[1] + b[1])
-        del g[l]
-    px = np.zeros((32, 32), int)
-    for v, (_, pts) in enumerate(g):
-        for y, x in pts: px[y, x] = v + 1
-    tiles = b''.join(pack_md_tile(px[(k >> 2) * 8:(k >> 2) * 8 + 8, (k & 3) * 8:(k & 3) * 8 + 8].tolist())
-                     for k in range(16))
-    vprint('esper_ice: map 0x%02x, %d px, %d colours -> %d' % (mid, sum(len(v) for _, v in g), n0, len(g)))
-    return tiles, [(0, 0, 0)] + [tuple(int(round(v)) for v in q) for q, _ in g] + [(0, 0, 0)] * (15 - len(g))
 ICE_TILES = 40
-def ice_sprite(disasm, mid, pools):
+STRONGER = 5
+
+def pair(disasm, mid, pools):
+
     import colorconv as cc
     from snesgfx import pack_md_tile
     rgb, ice, esper, _ = snes_region(disasm, mid)
-    show = ice & ~esper
-    pts = [(y, x) for y, x in zip(*np.nonzero(show))]
-    prgb = np.array([to8(rgb[y, x]) for y, x in pts], float)
-    best = None
+    show = ice | esper
+    full = to8(rgb).astype(float)
+    lab = lambda a: cc.cielab(np.asarray(a, float)) * 100
+    chroma = lambda a: np.hypot(lab(a)[..., 1], lab(a)[..., 2])
+    box = np.zeros((H, W), bool)
+    box[EY:EY + 32, EX:EX + 32] = True
+    err, at, cols = {}, {}, {}
     for line, ents in sorted(pools.items()):
-        cols = np.array([cc.show(((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7)) for _, w in ents], float)
-        d = cc.cie94_sq(prgb[:, None], cols[None])
-        e = float(np.sqrt(d.min(1)).sum())
-        if best is None or e < best[0]: best = (e, line, np.array([j for j, _ in ents])[d.argmin(1)])
-    e, line, idx = best
-    px = np.zeros((H, W), np.uint8)
-    for (y, x), v in zip(pts, idx): px[y, x] = v
-    def tile(tx, ty): return pack_md_tile(px[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8].tolist())
+        c = cols[line] = np.array([cc.show(((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7)) for _, w in ents], float)
+        e = cc.cie94_sq(full[:, :, None], c[None, None]) + np.maximum(0, chroma(c) - chroma(full)[..., None] - STRONGER) ** 2
+        err[line], at[line] = np.sqrt(e.min(-1)), e.argmin(-1)
+    other = {line: np.where(box, e, 1e9) for line, e in err.items()}
+    total, a, b = min((float(np.minimum(err[a], other[b])[show].sum()), a, b) for a in err for b in err if a != b)
+    on_b = show & (other[b] < err[a])
+    entry = lambda line: np.array([j for j, _ in pools[line]])[at[line]]
+    ice_px = np.where(show & ~on_b, entry(a), 0)
+    used = sorted({int(v) for v in at[b][on_b]})
+    esper_px = np.zeros((H, W), int)
+    for n, v in enumerate(used, 1): esper_px[on_b & (at[b] == v)] = n
+    q = esper_px[EY:EY + 32, EX:EX + 32]
+    tiles = b''.join(pack_md_tile(q[(k >> 2) * 8:(k >> 2) * 8 + 8, (k & 3) * 8:(k & 3) * 8 + 8].tolist()) for k in range(16))
+    pal = [(0, 0, 0)] + [tuple(int(v) for v in cols[b][v]) for v in used] + [(0, 0, 0)] * (15 - len(used))
+    def tile(tx, ty): return pack_md_tile(ice_px[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8].tolist())
     out = b''
     for half in (0, 4):
         out += b''.join(tile(tx, half + ty) for tx in range(4) for ty in range(4))
         out += b''.join(tile(4, half + ty) for ty in range(4))
-    vprint('esper_ice: map 0x%02x, the ice over the floor, %d px in PAL%d, mean CIE94 error %.1f' % (mid, len(pts), line, e / len(pts)))
-    return out, line
+    vprint('esper_ice: map 0x%02x, the Esper in PAL%d, the ice in PAL%d, mean error %.1f' % (mid, b, a, total / show.sum()))
+    return tiles, pal, b, out, a
 if __name__ == '__main__':
     disasm, out_dir = sys.argv[1], sys.argv[2]
     rgb, ice, esper, sub = snes_region(disasm)

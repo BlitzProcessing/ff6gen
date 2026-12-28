@@ -62,9 +62,6 @@ static u8 armor_pos = 0xff;
 static u8 armor_at = 0xff;
 static u8 armor_kind;
 u8 armor_pal = PAL3;
-static u8 over_pal = 0xff;
-#define T_OVER1 (TILE_FONT_INDEX + 1)
-#define T_OVER2 (T_UI - 16)
 static u8 choco_pal = PAL3;
 static bool battle_pals;
 static bool world_pals;
@@ -86,7 +83,7 @@ HOT static void expand_lut(const u8 *map, u8 *d)
 static const FieldLook *field_look(u8 gfx, u8 fp)
 {
     for (u16 i = 0; i < NUM_FIELD_LOOKS; i++)
-        if (field_looks[i].gfx == gfx && field_looks[i].pal == fp && (field_looks[i].gpal > 1 || field_looks[i].area == cur_map_id))
+        if (field_looks[i].gfx == gfx && field_looks[i].pal == fp && (!field_looks[i].area || field_looks[i].area == cur_map_id))
             return &field_looks[i];
     return &field_pal_looks[fp < NUM_FIELD_PAL_LOOKS ? fp : 0];
 }
@@ -217,6 +214,19 @@ void obj_status_recolour(u8 oi, const u16 *pal)
     if (!pal && !recol_on[k]) return;
     recol_on[k] = pal;
     for (u16 v = 1; v <= 7; v++) bs_put(bs_cram(k, v), bs_base(k, v));
+}
+
+COLD_OS void obj_tint_pal(u8 oi, u16 add, u16 *pal)
+{
+    s16 k = bs_pos(oi);
+    if (k < 0) return;
+    memset(pal, 0, 11 * 2);
+    for (u16 v = 1; v <= 7; v++) {
+        u16 f = bset[k]->rep[v - 1], c = pal_cur[bs_cram(k, v)], out = 0;
+        if (!f || f > 11) continue;
+        for (u16 ch = 0; ch < 3; ch++) out |= min(((((c >> (1 + ch * 4)) & 7) * 71) >> 4) + ((add >> (ch * 5)) & 31), 31) << (ch * 5);
+        pal[f - 1] = out;
+    }
 }
 
 void obj_status_vanish(u8 oi, bool on)
@@ -475,6 +485,8 @@ static inline void spec_mark(Obj *o, const SpecSlot *q, u8 slot)
     o->shown_pose = SPEC_SHOWN | q->id; o->shown_gfx = o->gfx; o->shown_pal = slot;
 }
 static u16 spec_used, spec_need;
+static const LampMap *lamps;
+static bool lamps_in;
 
 #define NRES 4
 #define RES_CACHE 3
@@ -495,6 +507,7 @@ void obj_reset_vram(void)
     memset(res_pi, 0xff, sizeof(res_pi));
     veh_forget();
     nspec = 0; spec_used = 0;
+    lamps_in = FALSE;
 }
 
 #define SL_N 7
@@ -588,24 +601,6 @@ COLD_OS static u16 load_special(Obj *o)
     return q->tile;
 }
 
-COLD_OS static void load_over(void)
-{
-    const FieldLook *q = magitek_over;
-    while (q->gfx && q->area != cur_map_id) q++;
-    if (!q->gfx || md->nfont || T_MAP + map_tiles_end + spec_need > T_OVER2) return;
-    u8 m[16], l[256];
-    for (u16 i = 0; i < 16; i++) m[i] = (q->map[i >> 1] >> ((i & 1) * 4)) & 15;
-    expand_lut(m, l);
-    for (u16 t = 0; t < 96; t += 4) {
-        sprpal_conv(l, magitek_over_tiles + t * 32, now_buf, 4);
-        hud_quiet(12);
-        SYS_disableInts();
-        VDP_loadTileData((const u32 *)now_buf, t < 80 ? T_OVER1 + t : T_OVER2 + t - 80, 4, DMA);
-        SYS_enableInts();
-    }
-    over_pal = q->gpal;
-}
-
 COLD_OS static void load_vehicle(u8 kind, u16 dst)
 {
     bool wchoco = FALSE;
@@ -622,21 +617,16 @@ COLD_OS static void load_vehicle(u8 kind, u16 dst)
         pal = armor_pos < 2 ? PAL3 : PAL2;
     } else l = near_lut(7, &pal);
     if (kind == VEH_CHOCO) choco_pal = pal; else armor_pal = pal;
-    u8 sl[0x78], lo[8], hi[8];
-    for (u16 i = 0; i < 8; i++) { u8 v = l[sh->local_ff6[i] * 17] & 15; lo[i] = v; hi[i] = v << 4; }
-    for (u16 a = 0; a < 8; a++)
-        for (u16 b = 0; b < 16; b++) if (a < 7 || b < 8) sl[a * 16 + b] = b < 8 ? hi[a] | lo[b] : 0;
     u16 k = dst == T_MAGITEK ? 0 : 1;
     u32 h = (u32)sh ^ pal;
-    for (u16 i = 0; i < 0x78; i++) h = (h << 5 | h >> 27) ^ sl[i];
+    for (u16 i = 0; i < 16; i++) h = (h << 5 | h >> 27) ^ l[i];
     veh_stale &= ~(1 << k);
     bool same = k ? choco_own : magitek_loaded == (wchoco ? VEH_WCHOCO : kind);
     if (same && veh_hash[k] == h) return;
     veh_hash[k] = h;
-    if (dst == T_MAGITEK) { over_pal = 0xff; if (kind == VEH_MAGITEK && FIELD_FIXED) load_over(); }
     for (u16 t = 0; t < sh->ntiles; t += 6) {
         u16 n = sh->ntiles - t < 6 ? sh->ntiles - t : 6;
-        sprpal_conv(sl, sh->tiles + t * 32, now_buf, n);
+        sprpal_conv(l, sh->tiles + t * 32, now_buf, n);
         hud_quiet(12);
         SYS_disableInts();
         VDP_loadTileData((const u32 *)now_buf, dst + t, n, DMA);
@@ -647,7 +637,7 @@ COLD_OS static void load_vehicle(u8 kind, u16 dst)
 static void load_magitek(void) { if (magitek_loaded != VEH_MAGITEK || (veh_stale & 1)) load_vehicle(VEH_MAGITEK, T_MAGITEK); }
 static void load_choco(void)
 {
-    if (!on_world && T_MAP + map_tiles_end + spec_need <= T_CHOCO) {
+    if (!on_world && (T_MAP + map_tiles_end + spec_need <= T_CHOCO || (T_MAP + map_nown <= T_CHOCO && !spec_need && !spec_used))) {
         choco_base = T_CHOCO;
         if (!choco_own || (veh_stale & 2)) load_vehicle(VEH_CHOCO, T_CHOCO);
     } else {
@@ -897,6 +887,9 @@ COLD_OS void obj_init_npcs(void)
         }
         if (!seen) spec_need += n;
     }
+    for (lamps = lamp_maps; lamps->map != cur_map_id; lamps++) if (lamps->map == 0xffff) { lamps = NULL; break; }
+    if (lamps) spec_need += LAMP_TILES;
+    lamps_in = FALSE;
     obj_sort();
 }
 
@@ -1293,23 +1286,23 @@ static u16 attr_of(const Obj *o, u8 a, u16 tile, bool flip)
 
 typedef struct { s8 dx, dy; u8 kind, size; u16 attr; } VehP;
 extern Spr *veh_put(const VehP *p, Spr *top, Spr *btm, u16 x, u16 y, u16 veh, u16 rider, u16 norider);
-static const VehP tek_t[16][7] = {
-    { { 0, -24, 0, 5, 0x018 }, { 16, -24, 0, 5, 0x818 }, { 0, -8, 2, 5, 0x01c }, { 16, -8, 2, 5, 0x81c }, { 0 }, { 8, -30, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x020 }, { 16, -24, 0, 5, 0x828 }, { 0, -8, 2, 5, 0x024 }, { 16, -8, 2, 5, 0x82c }, { 0 }, { 8, -29, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x018 }, { 16, -24, 0, 5, 0x818 }, { 0, -8, 2, 5, 0x01c }, { 16, -8, 2, 5, 0x81c }, { 0 }, { 8, -30, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x028 }, { 16, -24, 0, 5, 0x820 }, { 0, -8, 2, 5, 0x02c }, { 16, -8, 2, 5, 0x824 }, { 0 }, { 8, -29, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x834 }, { 16, -24, 0, 5, 0x830 }, { 0, -8, 2, 5, 0x83c }, { 16, -8, 2, 5, 0x838 }, { 0 }, { 8, -30, 1, 5, 0x800 } },
-    { { 0, -24, 0, 5, 0x844 }, { 16, -24, 0, 5, 0x840 }, { 0, -8, 2, 5, 0x84c }, { 16, -8, 2, 5, 0x848 }, { 0 }, { 8, -29, 1, 5, 0x800 } },
-    { { 0, -24, 0, 5, 0x834 }, { 16, -24, 0, 5, 0x830 }, { 0, -8, 2, 5, 0x83c }, { 16, -8, 2, 5, 0x838 }, { 0 }, { 8, -30, 1, 5, 0x800 } },
-    { { 0, -24, 0, 5, 0x854 }, { 16, -24, 0, 5, 0x850 }, { 0, -8, 2, 5, 0x85c }, { 16, -8, 2, 5, 0x858 }, { 0 }, { 8, -29, 1, 5, 0x800 } },
-    { { 0, -24, 0, 5, 0x000 }, { 16, -24, 0, 5, 0x800 }, { 0, -8, 2, 5, 0x004 }, { 16, -8, 2, 5, 0x804 }, { 0 }, { 8, -30, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x008 }, { 16, -24, 0, 5, 0x810 }, { 0, -8, 2, 5, 0x00c }, { 16, -8, 2, 5, 0x814 }, { 0 }, { 8, -29, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x000 }, { 16, -24, 0, 5, 0x800 }, { 0, -8, 2, 5, 0x004 }, { 16, -8, 2, 5, 0x804 }, { 0 }, { 8, -30, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x010 }, { 16, -24, 0, 5, 0x808 }, { 0, -8, 2, 5, 0x014 }, { 16, -8, 2, 5, 0x80c }, { 0 }, { 8, -29, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x030 }, { 16, -24, 0, 5, 0x034 }, { 0, -8, 2, 5, 0x038 }, { 16, -8, 2, 5, 0x03c }, { 0 }, { 8, -30, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x040 }, { 16, -24, 0, 5, 0x044 }, { 0, -8, 2, 5, 0x048 }, { 16, -8, 2, 5, 0x04c }, { 0 }, { 8, -29, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x030 }, { 16, -24, 0, 5, 0x034 }, { 0, -8, 2, 5, 0x038 }, { 16, -8, 2, 5, 0x03c }, { 0 }, { 8, -30, 1, 5, 0x000 } },
-    { { 0, -24, 0, 5, 0x050 }, { 16, -24, 0, 5, 0x054 }, { 0, -8, 2, 5, 0x058 }, { 16, -8, 2, 5, 0x05c }, { 0 }, { 8, -29, 1, 5, 0x000 } },
+static const VehP tek_t[16][6] = {
+    { { 0, -24, 0, 5, 0x018 }, { 16, -24, 0, 5, 0x818 }, { 8, -30, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x01c }, { 16, -8, 2, 5, 0x81c } },
+    { { 0, -24, 0, 5, 0x020 }, { 16, -24, 0, 5, 0x828 }, { 8, -29, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x024 }, { 16, -8, 2, 5, 0x82c } },
+    { { 0, -24, 0, 5, 0x018 }, { 16, -24, 0, 5, 0x818 }, { 8, -30, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x01c }, { 16, -8, 2, 5, 0x81c } },
+    { { 0, -24, 0, 5, 0x028 }, { 16, -24, 0, 5, 0x820 }, { 8, -29, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x02c }, { 16, -8, 2, 5, 0x824 } },
+    { { 0, -24, 0, 5, 0x834 }, { 16, -24, 0, 5, 0x830 }, { 8, -30, 1, 5, 0x800 }, { 0, -8, 2, 5, 0x83c }, { 16, -8, 2, 5, 0x838 } },
+    { { 0, -24, 0, 5, 0x844 }, { 16, -24, 0, 5, 0x840 }, { 8, -29, 1, 5, 0x800 }, { 0, -8, 2, 5, 0x84c }, { 16, -8, 2, 5, 0x848 } },
+    { { 0, -24, 0, 5, 0x834 }, { 16, -24, 0, 5, 0x830 }, { 8, -30, 1, 5, 0x800 }, { 0, -8, 2, 5, 0x83c }, { 16, -8, 2, 5, 0x838 } },
+    { { 0, -24, 0, 5, 0x854 }, { 16, -24, 0, 5, 0x850 }, { 8, -29, 1, 5, 0x800 }, { 0, -8, 2, 5, 0x85c }, { 16, -8, 2, 5, 0x858 } },
+    { { 0, -24, 0, 5, 0x000 }, { 16, -24, 0, 5, 0x800 }, { 8, -30, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x004 }, { 16, -8, 2, 5, 0x804 } },
+    { { 0, -24, 0, 5, 0x008 }, { 16, -24, 0, 5, 0x810 }, { 8, -29, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x00c }, { 16, -8, 2, 5, 0x814 } },
+    { { 0, -24, 0, 5, 0x000 }, { 16, -24, 0, 5, 0x800 }, { 8, -30, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x004 }, { 16, -8, 2, 5, 0x804 } },
+    { { 0, -24, 0, 5, 0x010 }, { 16, -24, 0, 5, 0x808 }, { 8, -29, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x014 }, { 16, -8, 2, 5, 0x80c } },
+    { { 0, -24, 0, 5, 0x030 }, { 16, -24, 0, 5, 0x034 }, { 8, -30, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x038 }, { 16, -8, 2, 5, 0x03c } },
+    { { 0, -24, 0, 5, 0x040 }, { 16, -24, 0, 5, 0x044 }, { 8, -29, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x048 }, { 16, -8, 2, 5, 0x04c } },
+    { { 0, -24, 0, 5, 0x030 }, { 16, -24, 0, 5, 0x034 }, { 8, -30, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x038 }, { 16, -8, 2, 5, 0x03c } },
+    { { 0, -24, 0, 5, 0x050 }, { 16, -24, 0, 5, 0x054 }, { 8, -29, 1, 5, 0x000 }, { 0, -8, 2, 5, 0x058 }, { 16, -8, 2, 5, 0x05c } },
 };
 static const VehP choco_t[16][7] = {
     { { 0, -24, 0, 5, 0x018 }, { 0, -28, 1, 5, 0x000 }, { 0, -15, 0, 5, 0x014 }, { 0, -8, 2, 5, 0x01c } },
@@ -1344,11 +1337,7 @@ static void draw_magitek(Obj *o)
     s16 y = wrap_y(OBJ_PY(o));
     if (x <= -32 || x >= 256 || y <= -16 || y >= 256) return;
     load_magitek();
-    const VehP *p = tek_t[o->facing * 4 + (((o->vx ? OBJ_PX(o) : OBJ_PY(o)) >> 3) & 3)];
-    veh_draw(o, p, 2, x, y, TILE_ATTR_FULL(armor_pal, 0, 0, 0, T_MAGITEK));
-    if (over_pal != 0xff)
-        veh_draw(o, p, 2, x, y, TILE_ATTR_FULL(over_pal, 0, 0, 0, (p->attr & 0x7ff) < 0x50 ? T_OVER1 : T_OVER2 - 0x50));
-    veh_draw(o, p + 5, 0, x, y, 0);
+    veh_draw(o, tek_t[o->facing * 4 + (((o->vx ? OBJ_PX(o) : OBJ_PY(o)) >> 3) & 3)], 2, x, y, TILE_ATTR_FULL(armor_pal, 0, 0, 0, T_MAGITEK));
 }
 
 static void draw_raft(Obj *o)
@@ -1482,6 +1471,19 @@ HOT u16 obj_draw_slow(Obj *o, u16 k)
     return 1;
 }
 
+typedef struct { s16 cx, cy; u16 mx, my, attr; s16 wt; u16 wh; } LampCtx;
+_Static_assert(__builtin_offsetof(LampCtx, attr) == 8 && __builtin_offsetof(LampCtx, wh) == 12 && sizeof(Spr) == 8, "fld_put.s: LampCtx");
+extern u16 lamp_put(Spr *to, const s16 *at, const LampCtx *c, u16 n, u16 room);
+static void lamps_draw(u16 mx, u16 my)
+{
+    u16 t = T_MAP + map_tiles_end + spec_need - LAMP_TILES;
+    if (t + LAMP_TILES > T_UI ) return;
+    if (!lamps_in) { VDP_loadTileData((const u32 *)lamps->tiles, t, LAMP_TILES, DMA); lamps_in = TRUE; }
+    LampCtx c = { cam_x() - 32, cam_y() - 32, mx, my, TILE_ATTR_FULL(lamps->pal, 1, 0, 0, t + ((game_frame & 2) << 3)),
+                  win_y0 * 8, dlg_vram_rows ? dlg_vram_rows * 8 + 31 : 0 };
+    nhigh = lamp_put(spr_high, lamps->at, &c, lamps->n, 16);
+}
+
 HOT void obj_draw_all(void)
 {
     if (!FIELD_FIXED)
@@ -1489,13 +1491,24 @@ HOT void obj_draw_all(void)
     nhigh = ntop = nbtm = nlow = 0;
     party_drawn = FALSE;
     static u8 late[6], nlate;
-    u16 room = nlate < 3 ? 3 - nlate : 0;
-    for (u16 i = 0; i < nlate; i++) { Obj *o = &obj[late[i]]; o->frame = o->next; }
-    nlate = 0;
+    u16 room = dlg_state == DLG_CLOSED ? 2 : 1, nl = 0;
+    for (u16 i = 0; i < nlate; i++) {
+        if (!room) { late[nl++] = late[i]; continue; }
+        room--;
+        Obj *o = &obj[late[i]];
+        o->frame = o->next;
+    }
+    nlate = nl;
     ACTIVE_TURN(i) {
         Obj *o = &obj[active[i]];
+        if (o->next == o->frame) continue;
         if (!(o->next & 0x80) && (o->next & 0x3f) != o->shown_pose && (o->flags & OBJ_VISIBLE)) {
-            if (!room) { if (nlate < 6) late[nlate++] = active[i]; continue; }
+            if (!room) {
+                u16 k = 0;
+                while (k < nlate && late[k] != active[i]) k++;
+                if (k == nlate && nlate < 6) late[nlate++] = active[i];
+                continue;
+            }
             room--;
         }
         o->frame = o->next;
@@ -1503,6 +1516,7 @@ HOT void obj_draw_all(void)
     u8 pl = PLAYER_OBJ;
     s16 vcx = cam_x(), vcy = cam_y();
     u16 vmx = cur->width ? 0xffff : md->w1 * 16 - 1, vmy = cur->height ? 0xffff : md->h1 * 16 - 1;
+    if (lamps && lamps->map == cur_map_id) lamps_draw(vmx, vmy);
     {
         DrawCtx c;
         c.obj = obj; c.active = active; c.n = nactive;

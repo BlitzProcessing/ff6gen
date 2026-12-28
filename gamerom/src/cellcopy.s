@@ -1420,6 +1420,31 @@ pf_rowcopy:
     dbra    %d0,1b
     rts
 
+    .globl pearl_rows
+    .align 2
+pearl_rows:
+    move.l  %d2,-(%sp)
+    move.l  8(%sp),%a1
+    move.l  12(%sp),%a0
+    move.w  22(%sp),%d1
+    move.w  #28,%d2
+    move.l  %a2,-(%sp)
+    move.l  20(%sp),%a2
+    move.l  %d3,-(%sp)
+    moveq   #18,%d3
+pr_t:
+    .rept 8
+    move.b  (%a2)+,%d0
+    add.b   %d1,%d0
+    and.w   %d2,%d0
+    move.l  0(%a0,%d0.w),(%a1)+
+    .endr
+    dbra    %d3,pr_t
+    move.l  (%sp)+,%d3
+    move.l  (%sp)+,%a2
+    move.l  (%sp)+,%d2
+    rts
+
     .globl pf_hsfill
     .align 2
 pf_hsfill:

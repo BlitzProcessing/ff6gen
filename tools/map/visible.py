@@ -68,10 +68,11 @@ def mask(m, vis):
     cut = {}
     for bg, keep in (vis or {}).items():
         w, h, rows = m.layers[bg]
-        if len(keep) >= w * h: continue
+        if not keep or len(keep) >= w * h: continue
         fill = collections.Counter(rows[y][x] for x, y in keep).most_common(1)[0][0]
         new = [list(r) for r in rows]
         cut[bg] = [(x, y) for y in range(h) for x in range(w) if (x, y) not in keep]
         for x, y in cut[bg]: new[y][x] = fill
         m.layers[bg] = (w, h, new)
+    m.unseen = {bg: set(v) for bg, v in cut.items()}
     return cut

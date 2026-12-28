@@ -18,6 +18,8 @@ def index_image(m):
         idx, pri = ri[yy, xx], rp[yy, xx]
         mask = (idx != 0) & (pri == p)
         out[mask] = idx[mask]
+    for x, y in getattr(m, 'unseen', {}).get(0, ()):
+        out[y * 16:y * 16 + 16, x * 16:x * 16 + 16] = 0
     return out
 def stats(img, ncol):
     cnt = np.bincount(img.ravel(), minlength=ncol)

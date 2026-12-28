@@ -245,6 +245,10 @@ void pal_upload(TransferMethod tm)
         if (!DMA_transfer(CPU, DMA_CRAM, out, 0, FILL_I, 2) ||
             !DMA_transfer(CPU, DMA_CRAM, out + FILL_I + 1, (FILL_I + 1) * 2, 63 - FILL_I, 2)) pal_dirty = TRUE;
     } else if (!DMA_transfer(tm, DMA_CRAM, out, 0, 64, 2)) pal_dirty = TRUE;
+    else if (tm == DMA_QUEUE && DMA_getQueueTransferSize() > 5120) {
+        extern void dma_last_first(DMAOpInfo *last, u32 n);
+        dma_last_first(dmaQueues + DMA_getQueueSize() - 1, DMA_getQueueSize() - 1);
+    }
 }
 
 void color_mod(bool sprites, u8 f, u8 first, u8 last)
@@ -582,6 +586,8 @@ void sound_pitch(u8 dur, u8 ratio)
 }
 void sound_part_frame(void)
 {
+    extern void pcmvol_noise_frame(void);
+    pcmvol_noise_frame();
     mdplus_frame();
     if (tempo_n) {
         if (--tempo_n) tempo_r8 += tempo_step; else tempo_r8 = (s16)((s8)tempo_to) << 8;
@@ -682,6 +688,21 @@ bool sound_song_playing(void)
 {
     return mdplus_active() ? mdplus_playing() : XGM2_isPlaying();
 }
+static struct { u8 song, prev, vol; bool out; } kept;
+u8 sound_keep(void)
+{
+    kept.song = song_cur;
+    kept.prev = song_prev;
+    kept.vol = song_vol;
+    kept.out = song_out || !(sound_song_playing() || song_cur == 0x3f);
+    return kept.out ? 0 : song_cur;
+}
+void sound_put_back(void)
+{
+    if (kept.out) { sound_fade_out(0); song_cur = kept.song; }
+    else sound_play_song_vol(kept.song, 0, kept.vol);
+    song_prev = kept.prev;
+}
 void sound_stop_song(void)
 {
     mdplus_stop();
@@ -778,11 +799,10 @@ extern void fire_wave_at(u16 f);
 #define F_COPY_IN 2224
 #define F_FADE    3184
 #define F_ATTRACT_END 4849
-#define F_HELD    2400
-extern void title_attract_start(u16 f, bool load);
+#define F_TITLE   1800
+extern void title_attract_start(u16 f);
 extern u16 title_attract(u16 i0), title_f(void);
 extern bool title_scanning(void);
-static u16 att_from = 1800;
 
 typedef struct { u16 *dst; u8 n, speed, wait, left; u16 c[16], t[16]; } PalFade;
 #define PFADE_N 4
@@ -800,7 +820,7 @@ void pal_fade(u16 *dst, const u16 *to, u16 n, u8 speed)
     PalFade *p = pfade;
     while (p->left) p++;
     p->dst = dst; p->n = n; p->speed = speed; p->wait = 1; p->left = 31;
-    for (u16 i = 0; i < n; i++) { p->c[i] = g2s(dst[i]); p->t[i] = to ? g2s(to[i]) : 0x1063; }
+    for (u16 i = 0; i < n; i++) { p->c[i] = g2s(dst[i]); p->t[i] = g2s(to ? to[i] : pal_cur[0]); }
 }
 void pal_fades_clear(void) { memset(pfade, 0, PFADE_N * sizeof(PalFade)); }
 void pal_fades(void)
@@ -824,31 +844,6 @@ void pal_fades(void)
         ch = TRUE;
     }
     if (ch) pal_changed();
-}
-
-#define HAND_SHADOW 12
-#define HAND_TEXT 13
-#define HAND_GREY 14
-COLD_OS static void hand_load(void)
-{
-    u32 t[32];
-    memset(t, 0, sizeof(t));
-    static const u8 col[16] = { [0xc] = HAND_SHADOW, [0xd] = HAND_TEXT, [0xe] = HAND_TEXT, [0xf] = HAND_GREY };
-    for (u16 y = 0; y < 12; y++)
-        for (u16 x = 0; x < 16; x++) {
-            u32 c = col[menu_hand[y * 16 + x] & 15];
-            if (c) t[((x >> 3) * 2 + ((y + 2) >> 3)) * 8 + ((y + 2) & 7)] |= c << (28 - (x & 7) * 4);
-        }
-    VDP_loadTileData(t, T_OBJ, 4, CPU);
-    pal_cur[16 + HAND_SHADOW] = UI_COL_BLACK;
-    pal_cur[16 + HAND_TEXT] = UI_COL_WHITE;
-    pal_cur[16 + HAND_GREY] = UI_COL_GREY;
-}
-static u16 bolt_n;
-static void hand_at(u16 col, u16 row)
-{
-    VDP_setSpriteFull(0, col * 8 - 16, row ? row * 8 - 4 : -32, SPRITE_SIZE(2, 2), TILE_ATTR_FULL(PAL1, 1, 0, 0, T_OBJ), bolt_n ? 1 : 0);
-    VDP_updateSprites(1 + bolt_n, DMA);
 }
 
 static void fire_wave_off(void)
@@ -875,65 +870,28 @@ COLD_OS void title_layout(void)
     map_run(BG_B, 63, FIRE_ROW0, c63, FIRE_ROWS, TRUE);
     VDP_setTileMapDataRectEx(BG_A, title_map, TILE_ATTR_FULL(PAL0, 0, 0, 0, TILE_USER_INDEX), 0, 0, 32, COPY_ROW, 32, CPU);
 }
-COLD_OS static void title_copy(bool menu)
+COLD_OS static void title_copy(void)
 {
     for (u16 r = COPY_ROW; r < COPY_ROW + 2; r++)
         for (u16 x = 0; x < 32; x++) {
             u16 t = title_map[r * 32 + x];
-            if (t && !(menu && r > COPY_ROW && x >= 11 && x < 11 + 8))
-                VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 0, 0, 0, TILE_USER_INDEX) + t, x, r);
+            if (t) VDP_setTileMapXY(BG_A, TILE_ATTR_FULL(PAL0, 0, 0, 0, TILE_USER_INDEX) + t, x, r);
         }
 }
 
-COLD_OS static void title_draw(bool keep)
+COLD_OS static void title_draw(void)
 {
-    if (!keep) VDP_setEnable(FALSE);
-    SYS_disableInts();
-    if (!keep) {
-        VDP_clearPlane(BG_A, TRUE);
-        VDP_clearPlane(BG_B, TRUE);
-        VDP_setVerticalScroll(BG_A, 0); VDP_setVerticalScroll(BG_B, 0);
-    }
     VDP_resetSprites();
     VDP_updateSprites(1, DMA);
-    SYS_enableInts();
-    if (!keep) {
-        load_tiles_lz(title_tiles, TILE_USER_INDEX);
-        load_tiles_lz(fire_tiles, t_fire);
-        VDP_loadFont(&font_default, DMA);
-    }
     memcpy(pal_cur, title_pal, 32);
     ui_pal_set(PAL3);
     for (u16 i = 0; i < 16; i++) pal_cur[16 + i] = pal_cur[48 + i] = title_pal[0];
-    pal_cur[16 + 15] = 0xccc;
-    title_attract_start(att_from, !keep);
-    if (att_from < F_COPY_IN)
-        for (u16 i = 0; i < TITLE_COPYN; i++) pal_cur[TITLE_COPY0 + i] = title_pal[0];
-    if (!keep) {
-        SYS_disableInts();
-        title_layout();
-        SYS_enableInts();
-    }
-    VDP_setTextPlane(BG_A);
-    VDP_setTextPalette(PAL1);
+    title_attract_start(F_TITLE);
+    for (u16 i = 0; i < TITLE_COPYN; i++) pal_cur[TITLE_COPY0 + i] = title_pal[0];
     memcpy(pal_cur + 32, fire_pal, 32);
-    hand_load();
     pal_changed();
     screen_update();
     SYS_doVBlankProcess();
-    VDP_setEnable(TRUE);
-}
-
-static void text_screen(void)
-{
-    SYS_disableInts();
-    VDP_clearPlane(BG_A, TRUE);
-    VDP_clearPlane(BG_B, TRUE);
-    SYS_enableInts();
-    for (u16 i = 0; i < 16; i++) pal_cur[i] = 0;
-    pal_cur[16 + 15] = 0xeee;
-    hand_load();
-    pal_changed();
 }
 
 static u16 menu_prev;
@@ -952,58 +910,6 @@ static void menu_frame(void)
     SYS_doVBlankProcess();
 }
 
-#define PLAYER_MAX 96
-COLD_OS void music_player(void)
-{
-    u8 ids[PLAYER_MAX];
-    u16 n = 0;
-    for (u16 id = 1; id < NUM_SONGS && n < PLAYER_MAX; id++) if (song_title[id]) ids[n++] = id;
-    u16 width = VDP_getScreenWidth();
-    text_screen();
-    VDP_setScreenWidth320();
-    VDP_drawText("MUSIC PLAYER", 14, 1);
-    VDP_drawText("C play  B stop  START back", 7, 26);
-    if (mdplus_on) VDP_drawText("LEFT/RIGHT  CD music (MD+)", 7, 27);
-    u16 sel = 0, top = 0, playing = 0xffff;
-    bool redraw = TRUE;
-    while (TRUE) {
-        u16 pr = menu_pressed();
-        if (pr & BUTTON_UP) { sel = sel ? sel - 1 : n - 1; redraw = TRUE; }
-        if (pr & BUTTON_DOWN) { sel = sel + 1 < n ? sel + 1 : 0; redraw = TRUE; }
-        if (pr & (BUTTON_C | BUTTON_A)) {
-            sound_play_song(ids[sel], 0); playing = sel;
-            redraw = TRUE;
-        }
-        if (pr & BUTTON_B) { sound_fade_out(0); playing = 0xffff; redraw = TRUE; }
-        if (mdplus_on && (pr & (BUTTON_LEFT | BUTTON_RIGHT))) { sound_set_cd(!mdplus_enabled); redraw = TRUE; }
-        if (pr & BUTTON_START) break;
-        if (redraw) {
-            if (sel < top) top = sel;
-            if (sel >= top + 20) top = sel - 19;
-            for (u16 r = 0; r < 20; r++) {
-                char line[41];
-                u16 k = top + r;
-                memset(line, ' ', 40);
-                line[40] = 0;
-                if (k < n) {
-                    u16 id = ids[k];
-                    line[5] = "0123456789ABCDEF"[(id >> 4) & 15];
-                    line[6] = "0123456789ABCDEF"[id & 15];
-                    const char *t = song_title[id];
-                    for (u16 c = 0; t[c] && c < 29; c++) line[8 + c] = t[c];
-                    if (k == playing) line[38] = '*';
-                }
-                VDP_drawText(line, 0, 4 + r);
-            }
-            hand_at(3, 4 + sel - top);
-            if (mdplus_on) VDP_drawText(mdplus_enabled ? "CD music  ON " : "CD music  OFF", 14, 2);
-            redraw = FALSE;
-        }
-        menu_frame();
-    }
-    if (width != 320) VDP_setScreenWidth256();
-}
-
 bool pad_six(void)
 {
     static bool six;
@@ -1020,120 +926,49 @@ bool pad_six(void)
     return six;
 }
 
-static void controls_screen(void)
-{
-    text_screen();
-    VDP_drawText("CONTROLS", 12, 1);
-    u8 type = 0xff;
-    while (TRUE) {
-        u8 t = pad_six();
-        if (t != type) {
-            type = t;
-            for (u16 r = 3; r < 26; r++) VDP_clearText(0, r, 32);
-            bool six = type;
-            VDP_drawText(six ? "6-button pad" : "3-button pad", 10, 3);
-            static const char *const common[] = {
-                "D-pad    walk",
-                "C        talk, confirm",
-                "B        cancel; hold to dash",
-                "A        menu",
-                "START    title: choose",
-            };
-            for (u16 i = 0; i < 5; i++) VDP_drawText(common[i], 2, 6 + i);
-            VDP_drawText(six ? "X, START switch party" : "START    switch party", 2, 11);
-            VDP_drawText("In battle", 2, 13);
-            VDP_drawText("C        choose a command", 2, 15);
-            VDP_drawText("B        back", 2, 16);
-            if (six) VDP_drawText("Y + Z    hold: run away", 2, 17);
-            else VDP_drawText("A + B    hold: run away", 2, 17);
-            if (six) VDP_drawText("(A + B also runs)", 2, 18);
-            VDP_drawText("B or START back", 8, 26);
-        }
-        u16 pr = menu_pressed();
-        if (pr & (BUTTON_B | BUTTON_START)) break;
-        menu_frame();
-    }
-}
-
 volatile u8 dbg_scene DBG_RAM;
-static u8 title_choice;
 COLD_OS static u8 title_screen(void)
 {
-    static const char *const all[4] = { "New Game", "Continue", "Music Player", "Controls" };
-    const char *items[4];
-    u8 ids[4], n = 0;
-    bool menu = save_exists();
-    if (menu) for (u16 k = 0; k < 4; k++) { ids[n] = k; items[n++] = all[k]; }
-    u8 sel = save_exists() ? 1 : 0;
-    bool first = TRUE;
     extern bool title_intro(void);
+    u8 choice = save_exists();
     if (DBG) dbg_scene = 1;
-    bool keep = !title_intro();
-    bool start = !keep;
-    title_choice = sel;
+    bool start = title_intro();
     if (DBG) dbg_scene = 2;
-    menu_prev = 0xffff;
-    att_from = 1800;
-    if (start) fire_wave_off();
-    while (!start) {
-        title_draw(keep);
-        keep = FALSE;
-        for (u16 i = 0; i < n; i++) VDP_drawText(items[i], 11, 21 + i);
-        if (att_from >= F_COPY_IN) title_copy(menu);
-        if (first) { sound_play_song(0x02, 0); if (!brightness) fade_in(0x08); first = FALSE; }
-        else if (song_cur != 0x02) sound_play_song(0x02, 0);
-        u8 choice = 0xff;
+    if (!start) {
+        menu_prev = 0xffff;
+        title_draw();
+        sound_play_song(0x02, 0);
+        if (!brightness) fade_in(0x08);
         bool leaving = FALSE;
         pal_fades_clear();
         u16 pf = title_f();
-        bool redraw = FALSE;
         while (TRUE) {
             u16 pr = menu_pressed(), f = title_f();
-            if (pr && !leaving) {
-                if (!menu) {
-                    if (pr & ~(BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT)) { sfx_menu(SFX_CONFIRM); choice = 0; leaving = TRUE; fade_out(0x08); sound_fade_out(0x08); }
-                }
-                else if (pf >= F_FADE) { redraw = TRUE; break; }
-                else if (f >= F_HELD + 256) {
-                    f = pf = f - ((f - F_HELD) & ~0xffu);
-                    title_attract_start(f, FALSE);
-                }
-            }
-            if (pf < F_COPY_IN && f >= F_COPY_IN) { title_copy(menu); pal_fade(pal_cur + TITLE_COPY0, title_pal + TITLE_COPY0, TITLE_COPYN, 4); }
+            bool press = pr & ~(BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT), over = f >= F_ATTRACT_END && !fade_state;
+            if (pf < F_COPY_IN && f >= F_COPY_IN) { title_copy(); pal_fade(pal_cur + TITLE_COPY0, title_pal + TITLE_COPY0, TITLE_COPYN, 4); }
             if (pf < F_FADE && f >= F_FADE) {
                 pal_fade(pal_cur + 1, NULL, TITLE_COPY0 - 1, 8);
                 pal_fade(pal_cur + TITLE_COPY0, NULL, TITLE_COPYN, 4);
                 pal_fade(pal_cur + 33, NULL, 15, 8);
-                pal_fade(pal_cur + 16 + HAND_SHADOW, NULL, 4, 8);
             }
-            if (f >= F_ATTRACT_END && !leaving && !fade_state) { choice = 0xfe; leaving = TRUE; fade_out(0x08); sound_fade_out(0x08); }
             pf = f;
-            if (!leaving && !fade_state && f < F_FADE) {
-                if (menu && (pr & BUTTON_UP)) { sel = sel ? sel - 1 : n - 1; sfx_menu(SFX_CURSOR); }
-                if (menu && (pr & BUTTON_DOWN)) { sel = sel + 1 < n ? sel + 1 : 0; sfx_menu(SFX_CURSOR); }
-                if (menu && (pr & (BUTTON_C | BUTTON_START))) {
-                    sfx_menu(SFX_CONFIRM);
-                    choice = ids[sel];
-                    if (choice <= 1) { leaving = TRUE; fade_out(0x08); sound_fade_out(0x08); }
-                }
+            if (!leaving && (press || over)) {
+                if (press) sfx_menu(SFX_CONFIRM);
+                else choice = 0xfe;
+                leaving = TRUE;
+                fade_out(0x08);
+                sound_fade_out(0x08);
             }
             if (!title_scanning()) pal_fades();
-            bolt_n = title_attract(1);
-            hand_at(10, title_scanning() || !menu ? 0 : 21 + sel);
+            u16 n = title_attract(1);
+            VDP_setSpriteFull(0, -32, -32, SPRITE_SIZE(1, 1), 0, n ? 1 : 0);
+            VDP_updateSprites(1 + n, DMA);
             if (leaving && !brightness) break;
-            if (choice >= 2 && choice != 0xff) break;
             if (!title_scanning()) fire_wave_at(f);
             menu_frame();
         }
-        att_from = F_HELD;
-        if (redraw) { fire_wave_off(); bolt_n = 0; continue; }
-        fire_wave_off();
-        bolt_n = 0;
-        if (choice == 2) music_player();
-        else if (choice == 3) controls_screen();
-        else if (choice == 0xfe) { title_choice = choice; break; }
-        else { title_choice = choice; break; }
     }
+    fire_wave_off();
     VDP_clearPlane(BG_A, TRUE);
     VDP_clearPlane(BG_B, TRUE);
     VDP_setTextPlane(BG_B);
@@ -1142,7 +977,7 @@ COLD_OS static u8 title_screen(void)
     memset(pal_cur, 0, sizeof(pal_cur));
     pal_reload();
     if (DBG) dbg_scene = 0;
-    return title_choice;
+    return choice;
 }
 
 COLD_OS static void game_begin(bool load)
@@ -1171,21 +1006,27 @@ COLD_OS static void game_begin(bool load)
 
 COLD_OS void cutscene(u8 which)
 {
+    u8 page = bank7_page;
     if (which == 0xaa) {
         extern bool march_run(void);
         if (DBG) dbg_scene = 3;
+        bank7_set(11);
         bool pressed = march_run();
+        bank7_set(page);
         if (DBG) dbg_scene = 0;
         if (pressed && !switch_on(0x2fe)) game_begin(save_exists());
         return;
     }
     if (which != 0xa9) return;
     for (u16 i = 0; i < 16; i++) obj[i].flags = char_flags[i] = 0;
-    if (title_screen() == 0xfe) {
+    bank7_set(11);
+    u8 choice = title_screen();
+    bank7_set(page);
+    if (choice == 0xfe) {
         switch_set(0x2fe, FALSE);
         return;
     }
-    game_begin(title_choice == 1);
+    game_begin(choice == 1);
 }
 
 static void wait_fade(void) { while (fade_state) { sfx_update(); screen_update(); SYS_doVBlankProcess(); } }
@@ -1259,6 +1100,9 @@ static void dbg_mute_frame(void)
 void (*vint_hook)(void);
 void game_time_vint(void)
 {
+#ifdef SHOWCASE
+    { extern u16 show_pad; static u16 was; u16 p = JOY_readJoypad(JOY_1); show_pad |= p & ~was; was = p; }
+#endif
     if (vint_hook) vint_hook();
     hud_vint();
     u8 *t = game_time;
@@ -1314,6 +1158,17 @@ int main(bool hard)
     dlg_init();
     new_game();
     SYS_setVIntCallback(game_time_vint);
+#ifdef SHOWCASE
+    {
+        extern volatile u16 dbg_arena_slot[4], dbg_arena_lv; extern volatile u8 dbg_arena_go; extern u16 battle_rand_form;
+        while (TRUE) {
+            dbg_arena_slot[0] = 1; dbg_arena_slot[1] = 6; dbg_arena_slot[2] = 3; dbg_arena_slot[3] = 8;
+            dbg_arena_lv = 30; dbg_arena_go = 1;
+            battle_rand_form = 5; battle_bg = 0 | 0xc0; battle_group = 0;
+            run_battle();
+        }
+    }
+#endif
     while (TRUE) {
         for (u16 k = 0; k < 2 && map_load_pending && !(fade_state & 0x80); k++) field_load_map();
         u16 p = JOY_readJoypad(JOY_1);

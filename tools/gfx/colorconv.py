@@ -1,6 +1,8 @@
+import contextlib
 import numpy as np
 
-DAC = [v * 34 for v in range(8)]
+STEPS = 'console'
+DAC = {'console': [0, 49, 87, 119, 146, 174, 206, 255], 'even': [v * 34 for v in range(8)]}[STEPS]
 GEN = [(r, g, b) for r in range(8) for g in range(8) for b in range(8)]
 def _lin(c):
     c = np.asarray(c, float) / 255
@@ -12,11 +14,16 @@ def cielab(rgb):
     f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
     return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1) / 100
 GEN_LAB = cielab([[DAC[v] for v in g] for g in GEN])
+@contextlib.contextmanager
+def even_steps():
+    global DAC, GEN_LAB
+    kept = DAC, GEN_LAB
+    DAC = [v * 34 for v in range(8)]; GEN_LAB = cielab([[DAC[v] for v in g] for g in GEN])
+    try: yield
+    finally: DAC, GEN_LAB = kept
 def chroma_ref(c1, c2):
-
     return np.sqrt(c1 * c2)
 def cie94_sq(a, b):
-
     a, b = cielab(a) * 100, cielab(b) * 100
     c1, c2 = np.hypot(a[..., 1], a[..., 2]), np.hypot(b[..., 1], b[..., 2])
     dh2 = np.maximum(((a[..., 1:] - b[..., 1:]) ** 2).sum(-1) - (c1 - c2) ** 2, 0)
@@ -24,7 +31,6 @@ def cie94_sq(a, b):
     return (a[..., 0] - b[..., 0]) ** 2 + ((c1 - c2) / (1 + 0.045 * c)) ** 2 + dh2 / (1 + 0.015 * c) ** 2
 def md_word(g):
     return g[2] << 9 | g[1] << 5 | g[0] << 1
-
 def snes_rgb(c15):
 
     return ((c15 & 31) * 255 // 31, (c15 >> 5 & 31) * 255 // 31, (c15 >> 10 & 31) * 255 // 31)
@@ -37,7 +43,24 @@ CANDS = 14
 AB_SLACK = 0.02
 FLIP_COST = 0.004
 MERGE_COST = 0.001
-def convert(rgbs, weights=None, adj=None):
+LINE_K = 4.0
+LINE_KEEP = 0.8
+LINE_MIN = 0.03
+def line_pairs(img, rgbs):
+    n = len(rgbs)
+    L = cielab(np.asarray(rgbs, float))[:, 0]
+    out = np.zeros((n, n))
+    for im in (img, img.T):
+        v = L[im]
+        a, p, b = im[:, :-2], im[:, 1:-1], im[:, 2:]
+        k = np.minimum(v[:, :-2], v[:, 2:]) - v[:, 1:-1] >= LINE_MIN
+        for s in (a, b): np.add.at(out, (p[k], s[k]), 1)
+        a, p, q, b = im[:, :-3], im[:, 1:-2], im[:, 2:-1], im[:, 3:]
+        k = (np.minimum(v[:, :-3], v[:, 3:]) - np.maximum(v[:, 1:-2], v[:, 2:-1]) >= LINE_MIN) & (np.abs(v[:, 1:-2] - v[:, 2:-1]) < LINE_MIN)
+        for r in (p, q):
+            for s in (a, b): np.add.at(out, (r[k], s[k]), .5)
+    return out
+def convert(rgbs, weights=None, adj=None, lines=None):
     n = len(rgbs)
     if not n: return []
     src = cielab(rgbs)
@@ -68,6 +91,9 @@ def convert(rgbs, weights=None, adj=None):
         c = c + a[i] * flip * FLIP_COST
         merge = (sel == gi) & (de_src[i] > MERGE_DE)
         c = c + a[i] * merge * MERGE_COST
+        if lines is not None:
+            c = c + LINE_K * (lines[i] * np.maximum(0, -LINE_KEEP * dl_src[i] + lg) ** 2 * (dl_src[i] < 0) +
+                              lines[:, i] * np.maximum(0, LINE_KEEP * dl_src[i] - lg) ** 2 * (dl_src[i] > 0))
         c[i] = 0
         return c.sum()
     for _ in range(12):
@@ -80,10 +106,9 @@ def convert(rgbs, weights=None, adj=None):
             if best != pick[i]: pick[i] = best; changed = True
         if not changed: break
     return [GEN[k] for k in pick]
-
 def nearest(rgb):
     return convert([rgb])[0]
-def nearest_tinted(rgb, tol=45, cmin=3):
+def nearest_tinted(rgb, tol=34, cmin=3):
     g0 = nearest(rgb)
     if not g0[0] == g0[1] == g0[2]:
         return g0
@@ -96,9 +121,8 @@ def nearest_tinted(rgb, tol=45, cmin=3):
     ok = np.array([min(c) == g0[0] and max(c) > g0[0] for c in GEN]) & (np.abs((gh - h + 180) % 360 - 180) <= tol)
     if not ok.any():
         return g0
-    d = ((g - s) ** 2).sum(1)
+    d = ((g - s) ** 2 * [9, 1, 1]).sum(1)
     d[~ok] = 1e9
     return GEN[int(d.argmin())]
-
 def show(g):
     return tuple(DAC[v] for v in g)

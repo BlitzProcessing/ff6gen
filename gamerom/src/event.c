@@ -475,13 +475,12 @@ void event_exec(void)
             u8 k = obj_num(a1);
             if (k < 16) {
                 Char *c = &chars[k];
-                u16 *cur_v = op == 0x8b ? &c->hp : &c->mp, max_v = op == 0x8b ? c->max_hp : c->max_mp;
-                if (a2 == 0x7f) *cur_v = max_v;
+                u16 *cur_v = op == 0x8b ? &c->hp : &c->mp, max_v = char_max(c, op == 0x8c);
+                if ((a2 & 0x7f) == 0x7f) *cur_v = max_v;
                 else {
-                    u16 d = 1 << (a2 & 7);
-                    if (op == 0x8c && !(a2 & 0x7f)) d = 0;
-                    if (a2 & 0x80) *cur_v = *cur_v > d ? *cur_v - d : (op == 0x8b ? 1 : 0);
-                    else *cur_v = min(*cur_v + d, max_v);
+                    u16 d = op == 0x8b ? 1 << (a2 & 7) : 0;
+                    if (!(a2 & 0x80)) *cur_v = min(*cur_v + d, max_v);
+                    else if (*cur_v && d) *cur_v = *cur_v > d ? *cur_v - d : 1;
                 }
             }
             ev.pc += 3;
@@ -704,9 +703,26 @@ static u8 average_level(void)
     return l > 99 ? 99 : l;
 }
 
+u16 char_max(const Char *c, bool mp)
+{
+    u8 f = 0;
+    for (const u8 *e = &c->weapon; e <= &c->relic2; e++) if (*e != 0xff) f |= item_prop[*e * 30 + 9];
+    const u16 m = mp ? c->max_mp : c->max_hp;
+    u16 add = 0;
+    if (f & (mp ? 0x40 : 0x08)) add = m >> 1;
+    else if (f & (mp ? 0x20 : 0x04)) add = m >> 2;
+    else if (f & (mp ? 0x80 : 0x10)) add = m >> 3;
+    return min(m + add, mp ? 999 : 9999);
+}
+void char_clamp(Char *c)
+{
+    c->hp = min(c->hp, char_max(c, FALSE));
+    c->mp = min(c->mp, char_max(c, TRUE));
+}
+
 void update_equip(const Char *c, EquipStats *s)
 {
-    static const s8 evade_tbl[10] = { 0, 10, 20, 30, 40, 50, -10, -20, -30, -40 };
+    static const s8 evade_tbl[16] = { 0, 10, 20, 30, 40, 50, -10, -20, -30, -40, -50 };
     const u8 *p = &char_prop_tbl[c->actor * 22];
     s16 st[4] = { c->vigor, c->speed, c->stamina, c->mag };
     s16 ev = p[13], mb = p[14];
@@ -719,16 +735,17 @@ void update_equip(const Char *c, EquipStats *s)
         const u8 *ip = &item_prop[eq[k] * 30];
         u16 boost = ip[16] | ip[17] << 8;
         for (u16 j = 0; j < 4; j++, boost >>= 4) st[j] += (boost & 8) ? -(boost & 7) : (boost & 7);
-        if ((ip[26] & 15) < 10) ev += evade_tbl[ip[26] & 15];
-        if ((ip[26] >> 4) < 10) mb += evade_tbl[ip[26] >> 4];
+        ev += evade_tbl[ip[26] & 15];
+        mb += evade_tbl[ip[26] >> 4];
+        u8 pow = ((ip[2] & 0x40) != 0) == ((c->status1 & 0x20) != 0) ? ip[20] : 1;
         if (ip[11] & 0x80) hyper = TRUE;
         if ((ip[0] & 7) == 1) {
             if (k >= 2) continue;
-            pwr[k] = min(pwr[k] + ip[20], 255);
+            pwr[k] = min(pwr[k] + pow, 255);
             hit[k] = ip[21];
             hand_bits |= (eq[k] == 0xff ? 8 : 2) << (k ? 0 : 1);
         } else {
-            def = min(def + ip[20], 255);
+            def = min(def + pow, 255);
             mdef = min(mdef + ip[21], 255);
         }
     }

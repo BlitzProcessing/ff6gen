@@ -2,15 +2,15 @@ import os as _os, sys as _sys
 _T = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..')
 if not any(_os.path.abspath(p) == _os.path.abspath(_T) for p in _sys.path): _sys.path.append(_T)
 from log import vprint
-import os, struct, sys
+import io, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..'))
 from aplib import c_tile_blocks
+from cdedupe import to_page
 import numpy as np
 import title_ppu
 from PIL import Image
-
 COPY_Y0 = 150
 BLANK_FROM = 172
 FIRE_ROWS = (7, 16)
@@ -186,18 +186,19 @@ def main():
             cur[i] = o
     fade.append(pal_b)
     wave = title_ppu.sine_tbl8(disasm)
-    with open(os.path.join(out, 'title_gfx.c'), 'w') as f:
-        f.write('\n#include "title_gfx.h"\n')
-        f.write('const u16 title_pal[16] = {%s};\n' % gen_pal(pal_a + [bg] * (16 - len(pal_a))))
-        f.write('const u16 fire_pal[16] = {%s};\n' % gen_pal(pal_b + [bg] * (16 - len(pal_b))))
-        f.write('const u16 fire_fade[32][16] = {\n%s};\n' % ''.join('{%s},\n' % gen_pal(p + [bg] * (16 - len(p))) for p in fade))
-        for name, t, m, w in (('title', tiles, tmap, 32), ('fire', ftiles, fmap, 34)):
-            words = words_of(t)
-            f.write(c_tile_blocks('%s_tiles' % name, struct.pack('>%dI' % len(words), *words))[0])
-            f.write('const u16 %s_map[%d] = {\n' % (name, len(m)))
-            for i in range(0, len(m), w): f.write(','.join(str(v) for v in m[i:i + w]) + ',\n')
-            f.write('};\n')
-        f.write('const s8 title_wave[256] = {%s};\n' % ','.join(str(v) for v in wave))
+    f = io.StringIO()
+    f.write('\n#include "title_gfx.h"\n')
+    f.write('const u16 title_pal[16] = {%s};\n' % gen_pal(pal_a + [bg] * (16 - len(pal_a))))
+    f.write('const u16 fire_pal[16] = {%s};\n' % gen_pal(pal_b + [bg] * (16 - len(pal_b))))
+    f.write('const u16 fire_fade[32][16] = {\n%s};\n' % ''.join('{%s},\n' % gen_pal(p + [bg] * (16 - len(p))) for p in fade))
+    for name, t, m, w in (('title', tiles, tmap, 32), ('fire', ftiles, fmap, 34)):
+        words = words_of(t)
+        f.write(c_tile_blocks('%s_tiles' % name, struct.pack('>%dI' % len(words), *words))[0])
+        f.write('const u16 %s_map[%d] = {\n' % (name, len(m)))
+        for i in range(0, len(m), w): f.write(','.join(str(v) for v in m[i:i + w]) + ',\n')
+        f.write('};\n')
+    f.write('const s8 title_wave[256] = {%s};\n' % ','.join(str(v) for v in wave))
+    open(os.path.join(out, 'title_gfx.c'), 'w').write(to_page(f.getvalue(), 11, ('title_wave',)))
     with open(os.path.join(out, 'title_gfx.h'), 'w') as f:
         f.write('#pragma once\n#include <genesis.h>\n#define TITLE_NTILES %d\n#define FIRE_NTILES %d\n'
                 '#define FIRE_ROW0 %d\n#define FIRE_ROWS %d\n#define FIRE_COLS 34\n'

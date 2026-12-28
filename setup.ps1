@@ -3,7 +3,7 @@ $root = $PSScriptRoot
 Set-Location $root
 $OutName = "ff6gen"
 if (Select-String -Path "$root\tools\content.json" -Pattern '"profile":\s*"demo"' -Quiet) {
-    $m = Select-String -Path "$root\gamerom\src\version.c" -Pattern '#define VERSION "v(\d+)\.(\d+)' | Select-Object -First 1
+    $m = Select-String -Path "$root\gamerom\src\version.c" -Pattern '#define DEMO_VERSION "v(\d+)\.(\d+)' | Select-Object -First 1
     $OutName = "ff6gen_demo_v{0}{1:D2}" -f $m.Matches[0].Groups[1].Value, [int]$m.Matches[0].Groups[2].Value
 }
 $DisasmSha = "813013276c952fdd27edcf7b8b86f17291542cbf"

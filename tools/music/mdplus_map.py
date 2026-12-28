@@ -32,7 +32,7 @@ def main():
     bad = sorted(set(ids) ^ set(have)) + sorted(x for x in have if have.count(x) > 1)
     if bad: print('MISMATCH with songs.c song_track:', bad)
     orig = [e['id'] for e in doc['songs'] if e['asset'] and 'original' in e['asset'].lower()]
-    if orig: sys.exit('the "_original" (SNES) takes are not used (user 11-23): %s' % orig)
+    if orig: sys.exit('the "_original" (SNES) takes are not used: %s' % orig)
     total = track = 0
     print('CD  id   asset                  mode  conf    length   loop from   pad  stretch')
     for e in doc['songs']:

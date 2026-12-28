@@ -136,6 +136,7 @@ def main():
     plays = []
     noise_psg = {}
     times = {}
+    drums = {}
     pending = []
     for sid in DEMO:
         name = names[sid]
@@ -164,6 +165,7 @@ def main():
         else:
             tl, samples, loop_t, end_t = vgm.render(name)
             hits = vgm.pcm_hits(tl, samples)
+            drums[sid] = {k for k, m in vgm.SAMPLE_META.items() if m.get('kind') == 'pitched' and m['inst'] not in vgm.PCM_VOICE}
             open(os.path.join(work, name + '.vgm'), 'wb').write(vgm.vgm_file(tl, samples, loop_t, end_t))
         times[sid] = (loop_t, end_t)
         pending.append((sid, name, tl, samples, loop_t, end_t, hits))
@@ -183,6 +185,8 @@ def main():
     slots = []
     for sid, name, tl, samples, loop_t, end_t, hits in pending:
         slots.append(vgm.pcm_apply(tl, samples, hits, ref, name))
+        smooth = vgm.pitch_plain(tl, samples, drums.get(sid, ()))
+        if smooth: vprint('%02X %s: %d plain hits of the pitched drums to the pitched pass' % (sid, name, smooth))
         vprint('%02X %s: %d slotted hits, slot levels %+d / %+d dB' % (sid, name, len(hits), -2 * slots[-1][0], -2 * slots[-1][1]))
         before += sum(len(x) + (-len(x) % 256) for x in samples)
         glob = []

@@ -64,13 +64,12 @@ pitchFunc
             EX      AF, AF'
             LD      A, (CUR_PAGE)
             LD      B, A
-            LD      IYL, 4
 
             CALL    sampleOutputNoIntSafeFunc
 
             LD      A, (PITCH_SMOOTH)
             BIT     1, A
-            JR      Z, .loop
+            JR      Z, .pass
             LD      A, (MVOL_PAGE)
             OR      A
             JP      Z, pitchSmooth
@@ -80,13 +79,21 @@ pitchFunc
             PUSH    IX
             JP      pitchVoice
 
+.pass
+            PUSH    IX
+pitchPrev   LD      IYL, 0
 .loop
             sampleOutputNoIntDirectFast
             LD      A, (DE)
             LD      C, A
             LD      A, (BC)
+            LD      C, A
+            SRA     A
+            LD      IXH, A
+            ADD     IYL
             LD      (HL), A
             INC     L
+            LD      A, C
             LD      (HL), A
             INC     L
             EX      AF, AF'
@@ -97,8 +104,13 @@ pitchFunc
             LD      A, (DE)
             LD      C, A
             LD      A, (BC)
+            LD      C, A
+            SRA     A
+            LD      IYL, A
+            ADD     IXH
             LD      (HL), A
             INC     L
+            LD      A, C
             LD      (HL), A
             INC     L
             EX      AF, AF'
@@ -106,11 +118,20 @@ pitchFunc
             JR      NC, .s1
             INC     DE
 .s1         EX      AF, AF'
+            NOP
+            NOP
+            NOP
+            sampleOutputNoIntDirectFast
             LD      A, (DE)
             LD      C, A
             LD      A, (BC)
+            LD      C, A
+            SRA     A
+            LD      IXH, A
+            ADD     IYL
             LD      (HL), A
             INC     L
+            LD      A, C
             LD      (HL), A
             INC     L
             EX      AF, AF'
@@ -118,14 +139,16 @@ pitchFunc
             JR      NC, .s2
             INC     DE
 .s2         EX      AF, AF'
-            NOP
-            NOP
-            sampleOutputNoIntDirectFast
             LD      A, (DE)
             LD      C, A
             LD      A, (BC)
+            LD      C, A
+            SRA     A
+            LD      IYL, A
+            ADD     IXH
             LD      (HL), A
             INC     L
+            LD      A, C
             LD      (HL), A
             INC     L
             EX      AF, AF'
@@ -133,61 +156,13 @@ pitchFunc
             JR      NC, .s3
             INC     DE
 .s3         EX      AF, AF'
-            LD      A, (DE)
-            LD      C, A
-            LD      A, (BC)
-            LD      (HL), A
-            INC     L
-            LD      (HL), A
-            INC     L
-            EX      AF, AF'
-            ADD     IYH
-            JR      NC, .s4
-            INC     DE
-.s4         EX      AF, AF'
-            LD      A, (DE)
-            LD      C, A
-            LD      A, (BC)
-            LD      (HL), A
-            INC     L
-            LD      (HL), A
-            INC     L
-            EX      AF, AF'
-            ADD     IYH
-            JR      NC, .s5
-            INC     DE
-.s5         EX      AF, AF'
-            NOP
-            NOP
-            sampleOutputNoIntDirectFast
-            LD      A, (DE)
-            LD      C, A
-            LD      A, (BC)
-            LD      (HL), A
-            INC     L
-            LD      (HL), A
-            INC     L
-            EX      AF, AF'
-            ADD     IYH
-            JR      NC, .s6
-            INC     DE
-.s6         EX      AF, AF'
-            LD      A, (DE)
-            LD      C, A
-            LD      A, (BC)
-            LD      (HL), A
-            INC     L
-            LD      (HL), A
-            INC     L
-            EX      AF, AF'
-            ADD     IYH
-            JR      NC, .s7
-            INC     DE
-.s7         EX      AF, AF'
-            CALL    wait46_func
-            wait10
-            DEC     IYL
+            LD      A, L
+            AND     $3F
             JP      NZ, .loop
+            CALL    sampleOutputNoIntSafeFunc
+            LD      A, IYL
+            LD      (pitchPrev+2), A
+            POP     IX
 pitchLoopDone
 
             EX      AF, AF'

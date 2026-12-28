@@ -58,7 +58,7 @@ def encode(pcm, half):
     swap = np.zeros(len(x) // 2, bool) if half else (np.arange(len(x) // 2) & 1).astype(bool)
     p = x.reshape(-1, 2).copy()
     p[swap] = p[swap][:, ::-1]
-    cb = fit_pairs(p, levels(x))
+    cb = mark(fit_pairs(p, levels(x)), 0, 2, 0) if half else fit_pairs(p, levels(x))
     codes = enc_shaped(x, cb, swap)
     tbl = np.concatenate([cb[:, 0], cb[:, 1]]).astype(int) & 255
     return bytes(tbl.astype(np.uint8)) + bytes(codes.astype(np.uint8))
@@ -69,12 +69,80 @@ def decode(data, samples, half):
     for k, v in enumerate(c[:samples // 2]):
         out += bytes((p0[v], p1[v])) if half or not k & 1 else bytes((p1[v], p0[v]))
     return bytes(out)
+QUAD_TABLE = 1024
+QUAD_START = 512
+
+def mark(tbl, odd, planes, at):
+    good = np.flatnonzero((tbl[:, at].astype(int) & 1) == odd)
+    o = np.arange(len(tbl))
+    if len(good): o[0], o[good[0]] = o[good[0]], o[0]
+    tbl = tbl[o].copy()
+    if (int(tbl[0, at]) & 1) != odd: tbl[0, at] += 1 if tbl[0, at] < 0 else -1
+    return tbl
+
+def upsample(x):
+    n = len(x)
+    X = np.fft.rfft(x)
+    Y = np.zeros(n + 1, complex)
+    Y[:len(X)] = X
+    Y[len(X) - 1] /= 2
+    return np.clip(np.fft.irfft(Y, 2 * n) * 2, -127, 127)
+
+def near4(p, cb):
+    out, n = np.empty(len(p), np.intp), (cb ** 2).sum(1)
+    for k in range(0, len(p), 2048): out[k:k + 2048] = (n - 2 * p[k:k + 2048] @ cb.T).argmin(1)
+    return out
+def fit4(p, k=256, it=40):
+
+    u = np.unique(p, axis=0)
+    if len(u) <= k: return np.round(np.concatenate([u, np.repeat(u[:1], k - len(u), 0)]))
+    rng = np.random.default_rng(1)
+    s = p[rng.choice(len(p), min(len(p), 4000), replace=False)]
+    cb = [s[0]]
+    d = ((s - cb[0]) ** 2).sum(1)
+    for _ in range(k - 1):
+        c = s[rng.choice(len(s), p=d / d.sum())] if d.sum() > 0 else s[0]
+        cb.append(c)
+        d = np.minimum(d, ((s - c) ** 2).sum(1))
+    cb = np.array(cb, float)
+    for _ in range(it):
+        j = near4(p, cb)
+        n = np.bincount(j, minlength=k)
+        for a in range(4): cb[:, a] = np.where(n, np.bincount(j, p[:, a], k) / np.maximum(n, 1), cb[:, a])
+        e = ((p - cb[j]) ** 2).sum(1)
+        cb[n == 0] = p[np.argsort(-e)[:(n == 0).sum()]]
+    return np.clip(np.round(cb), -128, 127)
+def encode_quad(pcm, before=b'', after=b''):
+    x = np.frombuffer(bytes(pcm), np.int8).astype(float)
+    assert len(x) % 256 == 0
+    a, b = (np.frombuffer(bytes(v), np.int8).astype(float) for v in (before, after))
+    p = upsample(np.concatenate([a, x, b]))[2 * len(a):2 * (len(a) + len(x))].reshape(-1, 4)
+    cb = mark(fit4(p), 1, 4, 2)
+    return bytes((cb.T.astype(int) & 255).astype(np.uint8).ravel()) + bytes(near4(p, cb).astype(np.uint8))
+def decode_quad(data, samples):
+    t = np.frombuffer(bytes(data[:QUAD_TABLE]), np.uint8).reshape(4, 256)
+    assert t[2, 0] & 1
+    c = np.frombuffer(bytes(data[QUAD_TABLE:]), np.uint8)[:samples // 2]
+    return t[:, c].T.astype(np.uint8).tobytes()
+
+def treble(x, rate, f0=3300):
+    n = 4096
+    x = np.asarray(x, float)
+    x = np.concatenate([x, np.zeros(max(0, n - len(x)))])
+    w = np.hanning(n)
+    P = sum(np.abs(np.fft.rfft(x[i:i + n] * w)) ** 2 for i in range(0, len(x) - n + 1, n // 2))
+    f = np.fft.rfftfreq(n, 1 / rate)
+    f2 = f * f + 1e-9
+    P = P * (12194 ** 2 * f2 ** 2 / ((f2 + 20.6 ** 2) * np.sqrt((f2 + 107.7 ** 2) * (f2 + 737.9 ** 2)) * (f2 + 12194 ** 2))) ** 2
+    return 10 * np.log10(P[(f > f0) & (f < 15000)].sum() / max(P.sum(), 1e-12) + 1e-9)
+
+def dac(outputs, rate=13300):
+    return np.repeat(np.frombuffer(bytes(outputs), np.int8).astype(float), 4), 4 * rate
 def snr(raw, dec):
     x = np.frombuffer(bytes(raw), np.int8).astype(float)
     y = np.frombuffer(bytes(dec), np.int8).astype(float)
     d = ((x - y) ** 2).sum()
     return float('inf') if d == 0 else 10 * np.log10(max((x ** 2).sum(), 1e-9) / d)
-
 KEEP_RAW = {'endless script', 'intro/loop/tail'}
 def source_features(i, scripts, lengths, held, seen=None):
     seen = set() if seen is None else seen

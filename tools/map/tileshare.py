@@ -1,8 +1,8 @@
 FAMILIES = {(12, 10): 'Narshe', (24, 54): 'the Magitek factory', (3, 10): 'South Figaro and Albrook'}
 
 APART = {0x108}
+from log import vprint
 GROUP = 16
-
 def family(m):
     k = (m.prop.pal, m.prop.tilesets[0])
     return k if k in FAMILIES and m.id not in APART else None
@@ -14,8 +14,12 @@ def pools(records, disk, workers=None):
     got = disk(key, rs)
     if got is None:
         inputs = [(r['m'], r['extra']) for r in rs]
-        got = dict(results=cv.convert_group(inputs) if workers is None else
-                   workers.submit(cv.convert_group, inputs).result())
+        run = lambda **kw: dict(results=cv.convert_group(inputs, **kw) if workers is None else workers.submit(cv.convert_group, inputs, **kw).result())
+        got = run()
+        try: split(got['results'], [r['tile_limit'] for r in rs])
+        except ValueError as e:
+            vprint('%s: %s; converted without dithering' % (FAMILIES[key[1:]], e))
+            got = run(dither=False)
         disk(key, rs, got)
     res = split(got['results'], [r['tile_limit'] for r in rs])
     out = [dict(key=key, members=[r], results=[q], limit=r['tile_limit'], piece=GROUP, family=rs[0]['id']) for r, q in zip(rs, res)]

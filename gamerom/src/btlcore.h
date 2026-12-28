@@ -4,6 +4,7 @@
 #include "battle_data.h"
 
 #define BTL_N 10
+extern u16 btl_golem_hp;
 extern u8 btl_dog, btl_dog_from;
 extern u16 btl_cover;
 extern u8 btl_protected, btl_coverer;
@@ -86,6 +87,12 @@ typedef struct {
 extern WpnFx btl_wpn;
 extern u8 btl_xkill;
 
+#define BTL_SWAP_N 3
+typedef struct {
+    u32 map[BTL_SWAP_N][2];
+    u16 at[BTL_SWAP_N], free, pal[11];
+    u8 gfx[BTL_SWAP_N], n, on, pty;
+} BtlSwap;
 typedef struct {
     BtlEnt ent[BTL_N];
     BtlResult res;
@@ -94,6 +101,7 @@ typedef struct {
     u8 vars[0x24];
     u16 invincible;
     u8 flow[374];
+    BtlSwap swap;
     BtlResult refl;
     u8 refl_to[BTL_N];
     u16 targetable;
@@ -146,7 +154,7 @@ void btl_self_status(u8 i, u8 st_index, bool set);
 u8 btl_alive(u8 i);
 bool btl_can_act(u8 i);
 
-enum { BTL_EV_DOT = 1, BTL_EV_TIMER = 2, BTL_EV_DOOM = 3 };
+enum { BTL_EV_DOT = 1, BTL_EV_TIMER = 2, BTL_EV_DOOM = 3, BTL_EV_RERAISE = 4 };
 u8 btl_dec_counters(u8 *ev);
 void btl_status_action(u8 i, u8 ev);
 u16 btl_timer_counter(void);

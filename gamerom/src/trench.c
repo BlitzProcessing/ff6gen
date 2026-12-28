@@ -288,7 +288,9 @@ _Static_assert(TRENCH_N == 16 && TRENCH_Y0 == GROUND_Y0 && TRENCH_LINES == 146 &
                TRENCH_AP_BYTES <= GROUND_XS && GROUND_VS + 16 * 147 * 2 <= sizeof(ModeRAM), "the ground's mode_ram");
 COLD_OS void ground_make(const GroundDef *g)
 {
+    bank7_lend(11);
     aplib_fast(g->ap, GROUND_AT(0));
+    bank7_back(11);
     GroundLine *line = (GroundLine *)GROUND_AT(GROUND_LINES);
     static const u8 black[32] = { 0 };
     for (u16 k = 0; k < g->rows * 8; k++) line[k] = (GroundLine) { GROUND_AT(GROUND_XS), GROUND_AT(0), black };

@@ -9,7 +9,7 @@ def load(path, percussion=False):
     nmel, nperc = struct.unpack('>HH', d[13:17])
     pos = 18 + (34 * (nmel + nperc) if ver >= 2 else 0) + (nmel * 128 * INST_SIZE if percussion else 0)
     out = {}
-    for prog in range(128):
+    for prog in range(128 if percussion else 128 * nmel):
         b = d[pos + prog * INST_SIZE:pos + (prog + 1) * INST_SIZE]
         name = b[:32].split(b'\0')[0].decode('latin-1').strip()
         note_off = struct.unpack('>h', b[32:34])[0]

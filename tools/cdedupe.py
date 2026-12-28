@@ -43,3 +43,15 @@ def dedupe(text, hoist_pages=False):
             first[key] = name
     out.append(text[pos:])
     return ''.join(out), saved
+def to_page(text, page, keep=()):
+    sec = 'section(".page%d")' % page
+    def tag(m):
+        head = m.group(1)
+        name = re.search(r'(\w+)\s*\[', head).group(1)
+        if name.startswith(tuple(keep)) if keep else False:
+            return m.group(0)
+        if '__attribute__((aligned(2)))' in head:
+            return head.replace('__attribute__((aligned(2)))', '__attribute__((aligned(2), %s))' % sec) + ' = {'
+        assert '__attribute__' not in head, head
+        return head + ' __attribute__((aligned(2), %s)) = {' % sec
+    return re.sub(r'^((?:static )?const [^=;{]*\[[^=;{]*?) = \{', tag, text, flags=re.M)

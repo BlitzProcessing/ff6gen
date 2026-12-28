@@ -1,5 +1,6 @@
 #include "game.h"
 #include "mdplus.h"
+#include "songs.h"
 #include "textpack.h"
 #include "battle_data.h"
 #include "menu_data.h"
@@ -308,7 +309,7 @@ static void window_at(const u8 *wp)
     frame(wp[1], wp[2], wp[3] + 2, wp[4] + 2);
 }
 enum { SCR_MAIN, SCR_ITEM, SCR_SLOTS, SCR_CONFIRM, SCR_STATUS, SCR_EQUIP, SCR_ITEM_TARGET, SCR_CONFIG, SCR_SKILLS,
-       SCR_MAGIC, SCR_MAGIC_TARGET, SCR_BLITZ, SCR_NAME, SCR_PARTY, SCR_BEAST, SCR_BCARD, SCR_SHOP_A, SCR_SHOP_B, SCR_SHOP_C };
+       SCR_MAGIC, SCR_MAGIC_TARGET, SCR_BLITZ, SCR_NAME, SCR_PARTY, SCR_BEAST, SCR_BCARD, SCR_MUSIC, SCR_SHOP_A, SCR_SHOP_B, SCR_SHOP_C };
 #define PAGE_B(s) ((s) == SCR_MAGIC || (s) == SCR_BLITZ)
 static u8 screen;
 enum { SUB_NONE, SUB_CONFIRM_SAVE, SUB_CONFIRM_LOAD };
@@ -351,6 +352,7 @@ static void draw_char_block(u16 slot)
     u8 c = view ? view->party[slot] : slot_ch[slot];
     sti_set(slot, 120 + bg1_dx, 21 + slot * 48, c == 0xff ? NULL : view ? &view->ch[slot] : &chars[c]);
     if (c == 0xff) return;
+    if (!view) char_clamp(&chars[c]);
     const Char *ch = view ? &view->ch[slot] : &chars[c];
     u16 r = 3 + slot * 6;
     bool mp = mp_visible(c, ch);
@@ -373,10 +375,10 @@ static void draw_char_block(u16 slot)
     }
     mnum(ML_BG1A, 15, r + 2, ch->level, 2, FALSE);
     mnum(ML_BG1A, 13, r + 3, ch->hp, 4, FALSE);
-    mnum(ML_BG1A, 18, r + 3, ch->max_hp, 4, FALSE);
+    mnum(ML_BG1A, 18, r + 3, char_max(ch, FALSE), 4, FALSE);
     if (mp) {
         mnum(ML_BG1A, 13, r + 4, ch->mp, 4, FALSE);
-        mnum(ML_BG1A, 18, r + 4, ch->max_mp, 4, FALSE);
+        mnum(ML_BG1A, 18, r + 4, char_max(ch, TRUE), 4, FALSE);
     }
     txt_ink = UI_TEXT;
 }
@@ -463,7 +465,7 @@ static void draw_slots(void)
             mtext_row(slash[j], hr);
             mnum(ML_BG3A, 28, r, ch->level, 2, FALSE);
             mnum(ML_BG3A, 21, hr, ch->hp, 4, FALSE);
-            mnum(ML_BG3A, 26, hr, ch->max_hp, 4, FALSE);
+            mnum(ML_BG3A, 26, hr, char_max(ch, FALSE), 4, FALSE);
             if (MENU_WIDE) {
                 static const u8 hp[2] = { 0x27, 0x2f };
                 txt_ink = INK_TEAL;
@@ -949,10 +951,10 @@ static void draw_status(void)
     }
     mnum(ML_BG1A, 15, 7, ch->level, 2, FALSE);
     mnum(ML_BG1A, 13, 8, ch->hp, 4, FALSE);
-    mnum(ML_BG1A, 18, 8, ch->max_hp, 4, FALSE);
+    mnum(ML_BG1A, 18, 8, char_max(ch, FALSE), 4, FALSE);
     if (mp) {
         mnum(ML_BG1A, 13, 9, ch->mp, 4, FALSE);
-        mnum(ML_BG1A, 18, 9, ch->max_mp, 4, FALSE);
+        mnum(ML_BG1A, 18, 9, char_max(ch, TRUE), 4, FALSE);
     }
     mnum(ML_BG3A, 7, 18, ch->exp, 8, FALSE);
     u32 need = 0;
@@ -1052,7 +1054,7 @@ static void calc_magic_order(u8 c)
 #define MAG_KNOWN(id) ((mag_known[(id) >> 3] >> ((id) & 7)) & 1)
 static u8 mp_cost(u8 c, u8 id)
 {
-    u8 cost = magic_prop[id][5], r = 0;
+    u8 cost = atk_mp(id), r = 0;
     for (const u8 *e = &chars[c].weapon; e <= &chars[c].relic2; e++) r |= item_prop[*e * 30 + 11];
     if (r & 0x40) return 1;
     if (r & 0x20) return (cost + 1) >> 1;
@@ -1079,10 +1081,10 @@ static void draw_skill_char(u8 c)
     if (mp) mtext(MT_SKILLS_CHAR_MP_SLASH);
     mnum(ML_BG1A + 1, 23, 7, ch->level, 2, FALSE);
     mnum(ML_BG1A + 1, 21, 9, ch->hp, 4, FALSE);
-    mnum(ML_BG1A + 1, 26, 9, ch->max_hp, 4, FALSE);
+    mnum(ML_BG1A + 1, 26, 9, char_max(ch, FALSE), 4, FALSE);
     if (mp) {
         mnum(ML_BG1A + 1, 21, 11, ch->mp, 4, FALSE);
-        mnum(ML_BG1A + 1, 26, 11, ch->max_mp, 4, FALSE);
+        mnum(ML_BG1A + 1, 26, 11, char_max(ch, TRUE), 4, FALSE);
     }
     put_codes(PX(10), layer_y(ML_BG1A + 1, 7 * 8) - BM_Y * 8, ch->name, 6);
     if (ch->esper < GENJU_NAME_COUNT)
@@ -1428,7 +1430,7 @@ static bool can_cast(u8 id, const Char *t)
 {
     u8 s1 = t->status1;
     if (s1 & 0x80) return id == 0x30 || id == 0x31;
-    if (id >= 0x2d && id <= 0x2f) return !(s1 & 0xc2) && t->hp < t->max_hp;
+    if (id >= 0x2d && id <= 0x2f) return !(s1 & 0xc2) && t->hp < char_max(t, FALSE);
     if (id == 0x32) return s1 & 0x04;
     if (id == 0x33) return s1 & 0x45;
     if (id == 0x22) return !(t->status4 & 0x80);
@@ -1443,7 +1445,7 @@ static void cast_effect(u8 from, u8 to, u8 id, bool half)
         const u8 *mp = magic_prop[id];
         u8 mode = (mp[4] & 0x0c) >> 2;
         if (mp[4] & 0x80)
-            t->hp = min(t->hp + (mulu_hw(t->max_hp, mp[6]) >> 4), t->max_hp);
+            { const u16 m = char_max(t, FALSE); t->hp = min(t->hp + (mulu_hw(m, mp[6]) >> 4), m); }
         if (mode == 0) { t->status1 |= mp[10]; t->status4 |= mp[13]; }
         else if (mode == 1) { t->status1 &= ~mp[10]; t->status4 &= ~mp[13]; }
         else { t->status1 ^= mp[10]; t->status4 ^= mp[13]; }
@@ -1454,7 +1456,7 @@ static void cast_effect(u8 from, u8 to, u8 id, bool half)
     u8 pw = magic_prop[id][6];
     u32 d = pw * 4 + (mulu_hw(mulu_hw(a->level, st.mag), pw) >> 5);
     if (half) d >>= 1;
-    t->hp = min(t->hp + d, t->max_hp);
+    t->hp = min(t->hp + d, char_max(t, FALSE));
 }
 static void multi_hands(bool on)
 {
@@ -1469,12 +1471,13 @@ static void multi_hands(bool on)
 }
 u8 cfg_battle = 0x2a, cfg_menu, cfg_ctrl = CFG_DASH_OFF;
 
-#define CFG_ROWS 13
+#define CFG_ROWS 14
 static u8 *const cfg_byte[CFG_ROWS] = { &cfg_battle, 0, 0, &cfg_battle, &cfg_menu, &cfg_ctrl, &cfg_menu, &cfg_menu, &cfg_ctrl,
-                                   &cfg_menu, &cfg_menu, &cfg_menu, 0 };
-static const u8 cfg_bit[CFG_ROWS] = { 0x08, 0, 0, 0x80, 0x80, CFG_DASH_OFF, 0x40, 0x10, 0x80, 0x01, CFG_AUTOSAVE_OFF, CFG_CD_OFF, 0 };
+                                   &cfg_menu, &cfg_menu, &cfg_menu, 0, 0 };
+static const u8 cfg_bit[CFG_ROWS] = { 0x08, 0, 0, 0x80, 0x80, CFG_DASH_OFF, 0x40, 0x10, 0x80, 0x01, CFG_AUTOSAVE_OFF, CFG_CD_OFF, 0, 0 };
 #define CFG_CD 11
 #define CFG_BEAST 12
+#define CFG_MUSIC 13
 #ifndef CFG_PITCH
 #define CFG_PITCH 12
 #endif
@@ -1489,7 +1492,7 @@ static const u8 cfg_win_1[5] = { 0x00, 0x0E, 0x17, 0x55, 0x00 }, cfg_win_2[5] = 
 #define CFG_CX (MENU_WIDE ? 8 : 0)
 #define CFG_HX (0x60 + CFG_CX)
 static const u8 cfg_cur_pos[CFG_ROWS * 2] = { CFG_HX, 0x21, CFG_HX, 0x31, CFG_HX, 0x41, CFG_HX, 0x51, CFG_HX, 0x61, CFG_HX, 0x71,
-                                    CFG_HX, 0x81, CFG_HX, 0x91, CFG_HX, 0xA1, CFG_HX, 0xB1, CFG_HX, 0xC1, CFG_HX, 0xD1, CFG_HX, 0xE1 };
+                                    CFG_HX, 0x81, CFG_HX, 0x91, CFG_HX, 0xA1, CFG_HX, 0xB1, CFG_HX, 0xC1, CFG_HX, 0xD1, CFG_HX, 0xE1, CFG_HX, 0xF1 };
 static const u8 cfg_cur_prop[5] = { 0x81, 0x00, 0x00, 0x01, CFG_ROWS };
 static u8 cfg_cur_ram[CFG_ROWS * 2];
 #define CFG_ROW(sel) (sel)
@@ -1504,7 +1507,7 @@ static const u8 *const cfg_text[CFG_ROWS][2] = {
     { MT_CONFIG_GAUGE_ON, MT_CONFIG_GAUGE_OFF }, { cfg_dash_on, cfg_dash_off },
     { MT_CONFIG_RESET, MT_CONFIG_MEMORY }, { MT_CONFIG_OPTIMUM, MT_CONFIG_EMPTY },
     { MT_CONFIG_CTRL_SINGLE, MT_CONFIG_CTRL_MULTI }, { cfg_win_1, cfg_win_2 }, { cfg_auto_on, cfg_auto_off },
-    { cfg_cd_on, cfg_cd_off }, { 0, 0 } };
+    { cfg_cd_on, cfg_cd_off }, { 0, 0 }, { 0, 0 } };
 static void cfg_mtext_k(const u8 *t, u16 k)
 {
     put_packed(PX(t[1]) + (t[1] >= 0x0e ? CFG_CX : 0) + (t[0] < ML_BG2A ? bg1_dx : 0),
@@ -1523,7 +1526,7 @@ static void draw_config(void)
     txt_ink = INK_TEAL;
     if (MENU_WIDE) {
         static const char *const full[CFG_ROWS] = { "Battle Mode", "Battle Speed", "Message Speed", "Command Set", "Gauge",
-                                              "Dash", "Cursor", "Reequip", "Controller", "Window", "Autosave", "CD Music", "Bestiary" };
+                                              "Dash", "Cursor", "Reequip", "Controller", "Window", "Autosave", "CD Music", "Bestiary", "Music Player" };
         for (u16 k = 0; k < CFG_ROWS; k++) {
             if (!cfg_shown(k)) continue;
             txt_ink = k == CFG_CD && !mdplus_on ? INK_GRAY : INK_TEAL;
@@ -1540,9 +1543,9 @@ static void draw_config(void)
     if (!MENU_WIDE) { mtext(MT_CONFIG_FAST); mtext(MT_CONFIG_SLOW); }
     for (u16 r = 0; r < CFG_ROWS; r++) {
         if (!cfg_shown(r)) continue;
-        if (r == CFG_BEAST || (r == CFG_CD && !mdplus_on)) {
-            txt_ink = r == CFG_BEAST ? UI_TEXT : INK_GRAY;
-            put(PX(cfg_cd_on[1]) + CFG_CX, layer_y(ML_BG1A, (5 + 2 * r) * 8) + cfg_dy(r) - BM_Y * 8, r == CFG_BEAST ? "Open" : "None");
+        if (r >= CFG_BEAST || (r == CFG_CD && !mdplus_on)) {
+            txt_ink = r >= CFG_BEAST ? UI_TEXT : INK_GRAY;
+            put(PX(cfg_cd_on[1]) + CFG_CX, layer_y(ML_BG1A, (5 + 2 * r) * 8) + cfg_dy(r) - BM_Y * 8, r >= CFG_BEAST ? "Open" : "None");
             txt_ink = UI_TEXT;
             continue;
         }
@@ -1593,7 +1596,7 @@ static void render(u8 mask);
 static void menu_bands(void);
 static void change_config(u8 r, bool right)
 {
-    if (r == CFG_BEAST) return;
+    if (r >= CFG_BEAST) return;
     if (r == CFG_CD && !mdplus_on) { sfx_menu(SFX_ERROR); return; }
     sfx_menu(SFX_CURSOR);
     if (r == 1 || r == 2) {
@@ -1632,6 +1635,12 @@ static void hand_px(s16 x, s16 y);
 static void list_arrow(u8 top, u8 max, u16 speed_y, u8 speed_x);
 extern u8 veldt_bits[64];
 
+static void put_hint(u16 x, s16 y, const char *h)
+{
+    u8 c[40], k = 0;
+    for (; *h && k < sizeof(c); h++) c[k++] = (u8)*h >= 0xf0 ? (u8)*h : ascii_ff6(*h);
+    put_codes(x, y, c, k);
+}
 u8 met_bits[48];
 #define BL ((u16 *)(arena + 0x1800))
 #define BL_MAX 384
@@ -1693,6 +1702,7 @@ static void beast_marks(void)
     list_arrow(bl_top, mt, mt ? divu_hw(160u * 256, mt) : 0, 36);
 }
 static void lst_scroll(u8 top);
+static void lst_line(s16 k);
 static void beast_follow(void)
 {
     u8 r = bl_sel >> 1;
@@ -1722,6 +1732,71 @@ static void beast_move(void)
     bl_sel = sel;
     beast_follow();
     lst_scroll(bl_top);
+}
+
+#define MUS (arena + 0x1800)
+static u8 mus_n, mus_sel, mus_top;
+static u8 mus_play;
+static bool mus_touched;
+static void mus_build(void)
+{
+    mus_n = 0;
+    for (u16 id = 1; id < NUM_SONGS; id++) if (song_title[id]) MUS[mus_n++] = id;
+}
+static u8 mus_max(void) { return mus_n > BEAST_ROWS ? mus_n - BEAST_ROWS : 0; }
+static void mus_row(u16 r, s16 y)
+{
+    if (r >= mus_n) return;
+    u8 id = MUS[r], hx[2] = { id >> 4, id & 15 };
+    for (u16 k = 0; k < 2; k++) hx[k] = hx[k] < 10 ? 0x54 + hx[k] : 0x20 + hx[k] - 10;
+    txt_ink = INK_TEAL;
+    put_codes(SX(40), y, hx, 2);
+    txt_ink = UI_TEXT;
+    put(SX(64), y, song_title[id]);
+    if (id == mus_play) { static const u8 ball = 0x88; put_codes(SX(280), y, &ball, 1); }
+}
+static void draw_music(void)
+{
+    txt_ink = INK_TEAL;
+    put(SX(16), SY(8), !mdplus_on ? "Music Player" : mdplus_enabled ? "CD Music On" : "CD Music Off");
+    txt_ink = UI_TEXT;
+    put_hint(SX(152), SY(8), "\xf2" "Play  " "\xf0" "Stop  " "\xf1" "Back");
+}
+static void mus_marks(void)
+{
+    hand_px(20 - mx * 8, BEAST_CELL0 + 12 * (mus_sel - mus_top));
+    u8 mt = mus_max();
+    list_arrow(mus_top, mt, mt ? divu_hw(160u * 256, mt) : 0, 36);
+}
+static void mus_follow(void)
+{
+    if (mus_sel < mus_top) mus_top = mus_sel;
+    if (mus_sel >= mus_top + BEAST_ROWS) mus_top = mus_sel - BEAST_ROWS + 1;
+}
+static void mus_move(void)
+{
+    s16 sel = mus_sel, last = mus_n - 1;
+    if (pad_rep & BUTTON_UP) sel = sel ? sel - 1 : last;
+    else if (pad_rep & BUTTON_DOWN) sel = sel < last ? sel + 1 : 0;
+    else if (pad_rep & BUTTON_Y) sel = max(sel - BEAST_ROWS, 0);
+    else if (pad_rep & BUTTON_Z) sel = min(sel + BEAST_ROWS, last);
+    if (sel == mus_sel) return;
+    sfx_menu(SFX_CURSOR);
+    mus_sel = sel;
+    mus_follow();
+    lst_scroll(mus_top);
+}
+static void mus_mark(u8 id)
+{
+    u8 was = mus_play;
+    if (id == was) return;
+    mus_play = id;
+    for (u16 r = mus_top; r < mus_top + BEAST_ROWS && r < mus_n; r++) if (MUS[r] == was || MUS[r] == id) lst_line(r);
+}
+static void mus_back(void)
+{
+    if (mus_touched) sound_put_back();
+    mus_touched = FALSE;
 }
 extern const u8 ai_cmd_size[16];
 #define BC_MOVES (arena + 0x1300)
@@ -2275,6 +2350,7 @@ static void draw_screen(void)
     else if (screen == SCR_MAGIC) { if (esper_page) draw_esper(); else if (rage_page) draw_rage(); else if (lore_page) draw_lore(); else draw_magic(); } else if (screen == SCR_MAGIC_TARGET) draw_magic_target();
     else if (screen == SCR_BLITZ) draw_blitz();
     else if (screen == SCR_BEAST) draw_beast(); else if (screen == SCR_BCARD) draw_bcard();
+    else if (screen == SCR_MUSIC) draw_music();
     else if (screen >= SCR_SHOP_A) draw_shop(); else if (screen == SCR_NAME) draw_name();
     else if (screen == SCR_PARTY) draw_party();
     else draw_main();
@@ -2358,7 +2434,7 @@ static void shop_windows(u8 s)
     }
 }
 static bool shop_selling;
-static u8 lst_top_now(void) { return screen == SCR_BEAST ? bl_top : screen == SCR_MAGIC ? mag_top : item_mode == IM_RARE ? 0 : item_top; }
+static u8 lst_top_now(void) { return screen == SCR_BEAST ? bl_top : screen == SCR_MUSIC ? mus_top : screen == SCR_MAGIC ? mag_top : item_mode == IM_RARE ? 0 : item_top; }
 static void set_screen(u8 s)
 {
     screen = s;
@@ -2371,7 +2447,7 @@ static void set_screen(u8 s)
                   s == SCR_STATUS ? SCROLL_STATUS : s == SCR_EQUIP ? SCROLL_EQUIP : s == SCR_CONFIG ? SCROLL_CONFIG :
                   s == SCR_SKILLS || PAGE_B(s) ? SCROLL_SKILLS : s == SCR_MAGIC_TARGET ? SCROLL_MTARGET :
                   s >= SCR_SHOP_A ? SCROLL_SHOP : s == SCR_PARTY ? SCROLL_PARTY :
-                  s == SCR_BEAST || s == SCR_BCARD ? SCROLL_NONE : SCROLL_BG1;
+                  s >= SCR_BEAST ? SCROLL_NONE : SCROLL_BG1;
     bg1_dx = s == SCR_ITEM_TARGET || s == SCR_MAGIC_TARGET ? 64 + TGT_DX
            : MENU_WIDE && (s == SCR_MAIN || s == SCR_CONFIRM) ? -8 : 0;
     desc_t = NULL;
@@ -2489,11 +2565,11 @@ static void set_screen(u8 s)
         if ((PTY.n & 0x7f) >= 3) window(MENU_WIDE ? p3 : MW_Party3Window);
         if ((PTY.n & 0x7f) >= 2) window(MENU_WIDE ? p2 : MW_Party2Window);
         window(MENU_WIDE ? p1 : MW_Party1Window);
-    } else if (s == SCR_BEAST || s == SCR_BCARD) {
+    } else if (s >= SCR_BEAST && s < SCR_SHOP_A) {
         static const u8 w_top[5] = { ML_BG2A, 1, 0, 28, 1 }, w_list[5] = { ML_BG2A, 1, 3, 28, 23 },
                         w_pic[5] = { ML_BG2A, 1, 3, 12, 16 }, w_stat[5] = { ML_BG2A, 15, 3, 14, 16 }, w_item[5] = { ML_BG2A, 1, 21, 28, 5 };
         window(w_top);
-        if (s == SCR_BEAST || bl_page) window(w_list);
+        if (s != SCR_BCARD || bl_page) window(w_list);
         else { window(w_pic); window(w_stat); window(w_item); }
     } else if (s >= SCR_SHOP_A) {
         win_blank = TRUE;
@@ -2510,10 +2586,11 @@ static void set_screen(u8 s)
         }
     }
     if (s == SCR_ITEM && item_mode < IM_DETAILS) lst_on(MW_ItemListWindow, 88, ITEM_ROWS, item_row, item_top, ITEM_RING_W, ITEM_RING_SX);
-    if (s == SCR_BEAST) {
+    if (s == SCR_BEAST || s == SCR_MUSIC) {
         static const u8 w_list[5] = { ML_BG2A, 1, 3, 28, 23 };
-        beast_build();
-        lst_on(w_list, BEAST_CELL0, BEAST_ROWS, beast_row, bl_top, MENU_TW, BM_X);
+        bool bst = s == SCR_BEAST;
+        if (bst) beast_build(); else mus_build();
+        lst_on(w_list, BEAST_CELL0, BEAST_ROWS, bst ? beast_row : mus_row, bst ? bl_top : mus_top, MENU_TW, BM_X);
     }
     if ((s == SCR_ITEM && item_mode >= IM_DETAILS) || s == SCR_BCARD) det_load();
     else if (s == SCR_MAGIC) {
@@ -2806,7 +2883,7 @@ static void dec_item(u8 id);
 static bool can_use_item(u8 id, const Char *ch)
 {
     u8 s1 = ch->status1;
-    bool hp_room = ch->hp < ch->max_hp, mp_room = ch->mp < ch->max_mp;
+    bool hp_room = ch->hp < char_max(ch, FALSE), mp_room = ch->mp < char_max(ch, TRUE);
     if (s1 & 0x80) return id == 0xf0;
     switch (id) {
     case ID_DRIED_MEAT: case ID_TONIC: case 0xe9: case 0xea:
@@ -2832,8 +2909,9 @@ static void use_item(u8 slot, u8 c)
     Char *ch = &chars[c];
     u8 f = p[19];
     if (f & 0x20) { ch->status1 &= ~p[21]; ch->status4 &= ~p[24]; }
-    if (f & 0x08) ch->hp = min(ch->hp + ((f & 0x80) ? (u32)ch->max_hp * p[20] / 16 : p[20]), ch->max_hp);
-    if (f & 0x10) ch->mp = min(ch->mp + ((f & 0x80) ? (u32)ch->max_mp * p[20] / 16 : p[20]), ch->max_mp);
+    const u16 mh = char_max(ch, FALSE), mm = char_max(ch, TRUE);
+    if (f & 0x08) ch->hp = min(ch->hp + ((f & 0x80) ? mulu_hw(mh, p[20]) >> 4 : p[20]), mh);
+    if (f & 0x10) ch->mp = min(ch->mp + ((f & 0x80) ? mulu_hw(mm, p[20]) >> 4 : p[20]), mm);
     dec_item(id);
 }
 #define SAVE_MAGIC 0x46364709
@@ -3266,6 +3344,7 @@ enum {
     MS_PARTY_INIT = 0x2c, MS_PARTY_SELECT_1 = 0x2d, MS_PARTY_SELECT_2 = 0x2e, MS_PARTY_STATUS_INIT = 0x42,
     MS_PARTY_STATUS_WAIT = 0x43, MS_PARTY_ERROR = 0x69, MS_PARTY_STATUS_RETURN = 0x7d,
     MS_BEAST_INIT = 0x82, MS_BEAST_SELECT = 0x83, MS_BCARD_INIT = 0x84, MS_BCARD = 0x85, MS_BCARD_END = 0x86,
+    MS_MUSIC_INIT = 0x87, MS_MUSIC_SELECT = 0x88,
     MS_ESPER_OPEN = 0x80, MS_ESPER_CLOSE = 0x81,
     MS_TERMINATE = 0xff,
 };
@@ -3537,16 +3616,49 @@ static void do_state(void)
         } else if (pad_rep & (BUTTON_LEFT | BUTTON_RIGHT)) change_config(CFG_ROW(cur_c.sel), pad_rep & BUTTON_RIGHT);
         else if (pad_new & BUTTON_C) {
             cfg_row = cur_c.y;
-            if (cur_c.sel == CFG_BEAST) {
+            if (cur_c.sel >= CFG_BEAST) {
                 sfx_menu(SFX_CONFIRM);
                 cursors = 0;
                 hand_hide();
-                next_state = MS_BEAST_INIT;
+                next_state = cur_c.sel == CFG_BEAST ? MS_BEAST_INIT : MS_MUSIC_INIT;
                 menu_state = MS_FADE_OUT;
             } else if (cur_c.sel == 3 && !(cfg_battle & 0x80))
                 sfx_menu(SFX_ERROR);
         }
         cfg_arrows();
+        break;
+    case MS_MUSIC_INIT:
+        mus_play = sound_keep();
+        mus_touched = FALSE;
+        set_screen(SCR_MUSIC);
+        mus_marks();
+        next_state = MS_MUSIC_SELECT;
+        menu_state = MS_FADE_IN;
+        break;
+    case MS_MUSIC_SELECT:
+        if (pad_new & (BUTTON_B | BUTTON_START)) {
+            sfx_menu(SFX_CANCEL);
+            mus_back();
+            hand_hide();
+            arrows(FALSE, FALSE);
+            next_state = MS_CONFIG_INIT;
+            menu_state = MS_FADE_OUT;
+            break;
+        }
+        if (pad_new & BUTTON_C) {
+            mus_touched = TRUE;
+            sound_play_song(MUS[mus_sel], 0);
+            mus_mark(MUS[mus_sel]);
+        } else if (pad_new & BUTTON_A) {
+            mus_touched = TRUE;
+            sound_fade_out(0);
+            mus_mark(0);
+        } else if (mdplus_on && (pad_new & (BUTTON_LEFT | BUTTON_RIGHT))) {
+            sound_set_cd(!mdplus_enabled);
+            render(0x01);
+        }
+        mus_move();
+        mus_marks();
         break;
     case MS_BEAST_INIT:
         beast_follow();
@@ -4507,6 +4619,7 @@ static void menu_loop(void)
         screen_update();
         SYS_doVBlankProcess();
     }
+    mus_back();
     lst_off();
     VDP_resetSprites();
     VDP_updateSprites(1, DMA);
@@ -5047,15 +5160,7 @@ static void draw_name(void)
             u8 c = name_code(name_keys[i][j]);
             if (c) put_codes(x, y, &c, 1);
         }
-    {
-        static const char *const hint = "\xf2" "Letter  " "\xf1" "Erase  " "\xf0" "Shift  Start:Done";
-        u8 c[40], k = 0;
-        for (const char *h = hint; *h && k < sizeof(c); h++) {
-            u8 ch = (u8)*h;
-            c[k++] = ch >= 0xf0 ? ch : ch == ' ' ? 0x7f : ch == ':' ? 0x61 : ch >= 'a' ? ch - 0x27 : ch - 0x21;
-        }
-        put_codes(8, 22 * 8 - BM_Y * 8, c, k);
-    }
+    put_hint(8, 22 * 8 - BM_Y * 8, "\xf2" "Letter  " "\xf1" "Erase  " "\xf0" "Shift  Start:Done");
     const u8 *n = chars[name_ch].name;
     for (u16 k = 0; k < 6 && n[k]; k++) put_codes(PX(16) - NAME_DX + k * 8, 7 * 8 - BM_Y * 8, &n[k], 1);
 }
@@ -5265,10 +5370,10 @@ static void draw_party(void)
     if (mp) mtext(MT_PARTY_MP_SLASH);
     mnum(ML_BG1A, 23, 8, ch->level, 2, FALSE);
     mnum(ML_BG1A, 21, 10, ch->hp, 4, FALSE);
-    mnum(ML_BG1A, 26, 10, ch->max_hp, 4, FALSE);
+    mnum(ML_BG1A, 26, 10, char_max(ch, FALSE), 4, FALSE);
     if (mp) {
         mnum(ML_BG1A, 21, 12, ch->mp, 4, FALSE);
-        mnum(ML_BG1A, 26, 12, ch->max_mp, 4, FALSE);
+        mnum(ML_BG1A, 26, 12, char_max(ch, TRUE), 4, FALSE);
     }
     txt_ink = UI_TEXT;
 }

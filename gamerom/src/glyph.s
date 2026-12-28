@@ -336,12 +336,8 @@ sl_note:
     move.b  2(%a1),%d1
     moveq   #3,%d2
     and.w   %d1,%d2
-    lsl.w   #3,%d2
-    add.w   %d0,%d2
-    addq.w  #7,%d2
-    lsr.w   #3,%d2
+    addq.w  #4,%d0
     lsr.w   #3,%d0
-    sub.w   %d0,%d2
     add.w   %d0,%d0
     lea     0(%a0,%d0.w),%a2
     lsr.w   #2,%d1

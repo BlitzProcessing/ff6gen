@@ -5,8 +5,9 @@ from collections import Counter
 from snesgfx import decode_4bpp_tile, pack_md_tile, bgr555_to_rgb, rgb_to_md
 import colorconv as cc
 def sprite_pal(rgbs):
-    out = [cc.md_word(g) for g in cc.convert(rgbs[3:])]
-    return [cc.md_word(cc.nearest(c)) for c in rgbs[:3]] + out
+    with cc.even_steps():
+        out = [cc.md_word(g) for g in cc.convert(rgbs[3:])]
+        return [cc.md_word(cc.nearest(c)) for c in rgbs[:3]] + out
 from sprites import frame_offsets, WALK_FRAMES
 from convert import cdist
 from ui import ui_colors

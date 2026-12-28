@@ -9,7 +9,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..'))
 import title_engine
 from aplib import c_tile_blocks, pack, unpack
-
+from cdedupe import to_page
 SPLASH_FRAME = 300
 FLIGHT0, FLIGHT1 = 470, 1630
 CLEAN_FROM = 620
@@ -44,16 +44,16 @@ def lit_shade(c, bg):
     if sum(c) <= 82: return bg, bg
     if c not in _shade:
         if not _mix:
-            lum = [_lab([v * 34 for v in g]) for g in cc.GEN]
+            lum = [_lab([cc.DAC[v] for v in g]) for g in cc.GEN]
             for i, a in enumerate(cc.GEN):
                 for j in range(i, len(cc.GEN)):
                     b = cc.GEN[j]
                     if a != b and (max(abs(p - q) for p, q in zip(a, b)) > 1 or abs(lum[i][0] - lum[j][0]) > 14): continue
-                    l = (cc._lin(np.array(a) * 34.) + cc._lin(np.array(b) * 34.)) / 2
+                    l = (cc._lin(np.array([cc.DAC[v] for v in a], float)) + cc._lin(np.array([cc.DAC[v] for v in b], float))) / 2
                     _mix.append((a, b, np.where(l > 0.0031308, 1.055 * l ** (1 / 2.4) - 0.055, 12.92 * l) * 255))
             _mix[:] = [(m[0], m[1], _lab(m[2])) for m in _mix]
         t, sky = _lab(c), _lab((24, 24, 32))
-        t = t + (_lab([v * 34 for v in bg]) - sky) * max(0, 1 - (t[0] - sky[0]) / 25)
+        t = t + (_lab([cc.DAC[v] for v in bg]) - sky) * max(0, 1 - (t[0] - sky[0]) / 25)
         e = _lab94(t, np.array([m[2] for m in _mix])) + np.array([0 if m[0] == m[1] else 3 for m in _mix])
         a, b = _mix[int(e.argmin())][:2]
         _shade[c] = (a, b) if sum(a) <= sum(b) else (b, a)
@@ -259,7 +259,7 @@ def main():
                     if v: c = same[k][v * 2 + (i + i // 8 & 1)]; use[c] = use.get(c, 0) + 1
         ss = sorted(takes[k])
         often = np.array([sum(1 for v in lit_keys[1::2] if v & 7 == (k | 4) and v >> 3 == s) for s in ss], float)
-        lab = np.array([[_lab([(g >> b & 7) * 34 for b in (1, 5, 9)]) for g in c] for c in cols])
+        lab = np.array([[_lab([cc.DAC[g >> b & 7] for b in (1, 5, 9)]) for g in c] for c in cols])
         live = {i + 1: i + 1 for i in range(n0)}
         while len(set(live.values())) > 15:
             ls = sorted(set(live.values()))
@@ -408,7 +408,7 @@ def main():
     c.append('const u8 intro_lz[%d] __attribute__((aligned(2))) = {\n%s\n};\n' % (len(blob), ',\n'.join(
         ','.join('0x%02X' % v for v in blob[i:i + 32]) for i in range(0, len(blob), 32))))
     vprint('intro maps and tables: %d -> %d bytes aPLib' % (len(raw), len(blob)))
-    open(os.path.join(out, 'title_flight.c'), 'w').write(''.join(c))
+    open(os.path.join(out, 'title_flight.c'), 'w').write(to_page(''.join(c), 11))
     h = ['#pragma once\n#include <genesis.h>\n#include "mem.h"\n\n',
          '#define SPLASH_NTILES %d\n' % len(stiles), '#define BANK_NTILES %d\n#define BANK_ROWS %d\n' % (len(bank_tiles), rows // 8),
          '#define CLOUD_NTILES %d\n#define LIT_NTILES %d\n' % (len(obj_tiles), len(lit_tiles)), '#define LOGO_H %d\n#define LOGO_BOTTOM %d\n#define LOGO_FRAME0 %d\n#define LOGO_FRAMES %d\n' % (H, bottom, LOGO0 - FLIGHT0, len(lheights)),

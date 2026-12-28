@@ -1,16 +1,5 @@
 ADPCM_TPAGE         EQU     PCM2_VARS+5
 
-            macro adpcmMix
-            LD      A, (DE)
-            ADD     (HL)
-            JP      PO, .ok
-            SBC     A
-            XOR     $7F
-.ok         XOR     $80
-            LD      (DE), A
-            INC     E
-            endm
-
             macro ovlMix
             LD      A, (DE)
             ADD     (HL)
@@ -56,16 +45,31 @@ adpcmFunc
             LD      H, A
             JP      Z, ovlFull
 .half
+            LD      L, 0
+            LD      A, (HL)
+            RRA
+            LD      A, L
+            JR      NC, .pair
+            DEC     H
+            DEC     H
+            LD      A, $24
+.pair       LD      (.step1), A
+            LD      (.step2), A
+            LD      A, H
+            LD      (.plane0+1), A
+            SAMPLE_OUTPUT_NOINT_FASTCALL
             LD      IYL, 16
 .half_loop
             sampleOutputNoIntDirectFast
             adpcmFetch
-            adpcmMix
-            adpcmMix
+            ovlMix
+.step1      NOP
+            ovlMix
             INC     H
-            adpcmMix
-            adpcmMix
-            DEC     H
+            ovlMix
+.step2      NOP
+            ovlMix
+.plane0     LD      H, 0
             DEC     IYL
             JP      NZ, .half_loop
 
@@ -92,22 +96,27 @@ adpcmFunc
 .full
             sampleOutputNoIntDirectFast
             adpcmFetch
-            adpcmMix
+            ovlMix
             INC     H
-            adpcmMix
+            ovlMix
             adpcmFetch
-            adpcmMix
+            ovlMix
             DEC     H
-            adpcmMix
+            ovlMix
             sampleOutputNoIntDirectFast
             adpcmFetch
-            adpcmMix
+            ovlMix
             INC     H
-            adpcmMix
+            ovlMix
             adpcmFetch
-            adpcmMix
+            ovlMix
             DEC     H
-            adpcmMix
+            ovlMix
             DEC     IYL
             JP      NZ, .full
             JP      .done
+
+ovlClip
+            SBC     A
+            XOR     $7F
+            RET

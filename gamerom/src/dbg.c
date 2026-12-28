@@ -5,7 +5,15 @@
 volatile u8 dbg_ctl DBG_RAM;
 volatile u8 dbg_compat[12] DBG_RAM;
 #if DBG
-static const u8 ssf_marker[4] __attribute__((section(".page8"), used)) = { 'P', 'G', '8', '!' };
+#ifndef CMPT_PAGE
+#define CMPT_PAGE 8
+#endif
+#define CMPT_STR2(x) #x
+#define CMPT_STR(x) CMPT_STR2(x)
+#if CMPT_PAGE > 11
+static const u8 ssf_filler[0x7FFFC] __attribute__((section(".page" CMPT_STR(CMPT_PAGE) ".a"), used)) = { 0x55 };
+#endif
+static const u8 ssf_marker[4] __attribute__((section(".page" CMPT_STR(CMPT_PAGE) ".b"), used)) = { 'P', 'G', '8', '!' };
 #define CMPT_SRAM 0x7FE0
 static DBG_CODE bool page8_ok(void)
 {
@@ -17,7 +25,7 @@ DBG_CODE void dbg_compat_test(void)
     volatile u8 *r = dbg_compat;
     const volatile u8 *rom2 = (const volatile u8 *)0x200000;
     u8 before = rom2[0];
-    SYS_setBank(7, 8);
+    SYS_setBank(7, CMPT_PAGE);
     r[4] = page8_ok();
     SYS_setBank(7, 7);
     r[5] = !page8_ok();
@@ -30,7 +38,7 @@ DBG_CODE void dbg_compat_test(void)
     r[7] = n + 1;
     r[11] = rom2[1];
     sram_off();
-    SYS_setBank(7, 8);
+    SYS_setBank(7, CMPT_PAGE);
     sram_on(FALSE);
     SRAM_writeByte(CMPT_SRAM + 4, 0xA5);
     SRAM_writeByte(CMPT_SRAM + 5, 0x5A);

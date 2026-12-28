@@ -91,24 +91,42 @@ void pcmvol_noise(bool on) { mvol_noise = on; }
 #define NOISE_DST   ((vu8 *)(Z80_RAM + 0x1D03))
 static bool noise_out;
 static bool noise_cut;
+static bool noise_low;
+static u8 noise_att;
 void pcmvol_noise_fade(bool on) { noise_out = on; }
 
 #ifdef NOISE_PAGE
-static void noise_fade(u16 att)
+static __attribute__((noinline)) void noise_fade(u16 att)
 {
     static const u8 db4[NOISE_TABLES] = NOISE_DB4;
     if (*NOISE_DST == 0xff) { *NOISE_RAW = *PITCH_TPAGE; *NOISE_DST = 0xdf; }
     u16 raw = *NOISE_RAW, a = att * 3;
     if (!raw) return;
     u16 k = raw - NOISE_PAGE, want = (db4[k] + a) * 2;
-    while (k < NOISE_TABLES - 1 && want > db4[k] + db4[k + 1]) k++;
+    const u16 last = noise_out ? NOISE_TABLES - 1 : NOISE_TABLES - 2;
+    while (k < last && want > db4[k] + db4[k + 1]) k++;
     *PITCH_TPAGE = NOISE_PAGE + k;
-    if (a * 2 > db4[NOISE_TABLES - 2] + db4[NOISE_TABLES - 1]) noise_cut = TRUE;
+    if (noise_out && a * 2 > db4[NOISE_TABLES - 2] + db4[NOISE_TABLES - 1]) noise_cut = TRUE;
 }
 #endif
 
+void pcmvol_noise_frame(void)
+{
+#ifdef NOISE_PAGE
+    if (!noise_low) return;
+    SYS_disableInts();
+    bool t = Z80_getAndRequestBus(TRUE);
+    noise_fade(noise_att);
+    if (!noise_att) { if (*NOISE_RAW) *PITCH_TPAGE = *NOISE_RAW; *NOISE_DST = 0xff; noise_low = FALSE; }
+    if (!t) Z80_releaseBus();
+    SYS_enableInts();
+#endif
+}
+
 void xgm2_music_pcm_volume(u16 value)
 {
+    noise_att = value >= 100 ? 0 : fmVolTable[value];
+    if (mvol_noise && !noise_out && noise_att) noise_low = TRUE;
 #ifdef NOISE_PAGE
     if (noise_out && !noise_cut) {
         bool t = Z80_getAndRequestBus(TRUE);
@@ -139,5 +157,9 @@ void pcmvol_song_start(s8 slot1, s8 slot2)
     noise_out = noise_cut = FALSE;
     *NOISE_DST = 0xff;
     *PITCH_TPAGE = 0;
+    noise_low = mvol_noise && noise_att;
+#ifdef NOISE_PAGE
+    if (noise_low) { *NOISE_RAW = 0; *NOISE_DST = 0xdf; }
+#endif
     if (!taken) Z80_releaseBus();
 }

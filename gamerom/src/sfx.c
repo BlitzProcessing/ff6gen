@@ -92,14 +92,15 @@ static bool pt_on;
 
 #define PT_LOOP 255
 #define HYB_LEN 64
-static bool pt_cmd(const u8 *p, u8 step, u8 units)
+static bool pt_cmd_loop(const u8 *p, u8 step, u8 units, u16 l, u16 e)
 {
     if ((*(vu8 *)XGM2_ACCESS_ADDR & 3) || (*(vu8 *)Z80_DRV_COMMAND & 1)) return FALSE;
     ZP_ARG[0] = p ? step : 0;
     ZP_ARG[1] = units;
-    ZP_LOOP_LEN[0] = units == PT_LOOP ? HYB_LEN : 0;
-    ZP_LOOP_LEN[1] = ZP_LOOP_END[1] = 0;
-    ZP_LOOP_END[0] = HYB_LEN;
+    ZP_LOOP_LEN[0] = l;
+    ZP_LOOP_LEN[1] = l >> 8;
+    ZP_LOOP_END[0] = e;
+    ZP_LOOP_END[1] = e >> 8;
     ZP_SMOOTH = 0;
     vu8 *pb = (vu8 *)(XGM2_PCM_ARG_SLOT);
     pb[0] = (u32)p >> 8;
@@ -110,6 +111,7 @@ static bool pt_cmd(const u8 *p, u8 step, u8 units)
     *(vu8 *)Z80_DRV_COMMAND |= 1;
     return TRUE;
 }
+static bool pt_cmd(const u8 *p, u8 step, u8 units) { return pt_cmd_loop(p, step, units, 0, 0); }
 
 void pcmvol_hold_full(bool on);
 static void pt_start(const SfxPitch *s)
@@ -152,7 +154,13 @@ static void hyb_frame(const SfxHyb *h, const u16 *f)
     if (!step) {
         if (pt_on && pt_cmd(NULL, 0, 0)) pt_on = FALSE;
     } else if ((f[0] & 0x200) || !pt_on) {
-        pt_on = pt_cmd(h->base + ((c >> 2) << 8), step, PT_LOOP);
+        const u8 *p = h->base;
+        u16 l = HYB_LEN, e = HYB_LEN;
+        if (h->loop > 1) {
+            l = (u16)h->loop << 6;
+            e = ((u16)c << 6) + HYB_LEN;
+        } else p += (u16)(c >> 2) << 8;
+        pt_on = pt_cmd_loop(p, step, PT_LOOP, l, e);
     } else if (!(*(vu8 *)XGM2_ACCESS_ADDR & 3) && !(*(vu8 *)Z80_DRV_COMMAND & 1) && (ZP_PRIO0 & 0x2F) == SFX_PRIO) {
         u16 e = (u16)(u32)h->base + ((u16)c << 6) + HYB_LEN;
         ZP_STEP = step;

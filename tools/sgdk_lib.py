@@ -139,9 +139,24 @@ def patch_dma(p):
     rep('    bool busTaken = Z80_isBusTaken();\n    // disable Z80 before processing DMA\n    if (!busTaken) Z80_requestBus(FALSE);\n',
         '\n')
     rep('    flushQueue(i);\n', '    ff6_flushQueue(i);\n')
+    n = 'to + bankLimitB'
+    assert s.count(n) == 2, 'SGDK dma.c changed: ' + n
+    s = s.replace(n, 'to + (u16) ((u16) bankLimitW * (u16) (((s16) step == -1) ? VDP_getAutoInc() : step))')
     rep('    // re-enable Z80 after all DMA\n    if (!busTaken) Z80_releaseBus();\n', '')
     rep('extern void flushQueue(u16 num);\n', 'extern void flushQueue(u16 num);\n' + DMA_HELPERS)
     open(p, 'w', encoding='utf-8').write(s)
+def patch_dma_a(p):
+    s = open(p, encoding='utf-8').read().replace('\r\n', '\n')
+    head = 'func flushQueue\n'
+    assert s.count(head) == 1, 'SGDK dma_a.s changed: flushQueue'
+    a = s.index(head)
+    f = s[a:s.index('\trts', a)]
+    g = f
+    for old, new in (('.fq_loop:\n', '\tmove.w %sr,%d1\n.fq_loop:\n\tori.w #0x0700,%sr\n'),
+                     ('\tdbra %d0,.fq_loop\n', '\tmove.w %d1,%sr\n\tdbra %d0,.fq_loop\n')):
+        assert g.count(old) == 1, 'SGDK dma_a.s changed: ' + old
+        g = g.replace(old, new)
+    open(p, 'w', encoding='utf-8', newline='\n').write(s.replace(f, g))
 def ovl_images(gdk, work, xd):
     sj = os.path.join(gdk, 'bin', 'sjasm.exe')
     inc = ['-i' + os.path.join(work, d).replace('\\', '/') for d in ('src', 'inc', os.path.join('inc', 'snd'))]
@@ -450,6 +465,7 @@ def main(gdk, out):
     old = 'PSG_CMD_REQUEST     EQU     VARS+$7C'
     assert s.count(old) == 1 and 'VARS+$7F' not in s, 'SGDK drv_xgm2.s80 changed: check VARS+$7F is free'
     patch_dma(os.path.join(work, 'src', 'dma.c'))
+    patch_dma_a(os.path.join(work, 'src', 'dma_a.s'))
     os.remove(os.path.join(work, 'src', 'snd', 'xgm2', 'drv_xgm2.s'))
     ovl_images(gdk, work, xd)
     g = work.replace('\\', '/')

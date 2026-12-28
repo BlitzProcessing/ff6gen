@@ -8,6 +8,9 @@ BATTLE_PHRASES = {'TunnelArmr!!': 'Tunnel Armor!!'}
 
 ITEM_RENAMES = {'Blizzard': 'Icebrand', 'Flame Sabre': 'Flametongue', 'Cherub Down': 'Angel Wings', 'RunningShoes': 'HermesSandls',
                 'Tonic': 'Potion', 'Potion': 'Hi-Potion', 'Tincture': 'Ether', 'Ether': 'Hi-Ether', 'Fenix Down': 'Phoenix Down'}
+import settings
+PORT_ITEM_RENAMES = ITEM_RENAMES
+ITEM_RENAMES = settings.item_renames(PORT_ITEM_RENAMES)
 
 BONUS_NAMES = {'Strengh+': 'Strength + ', 'Stamina+': 'Stamina + ', 'MagPwr+': 'MagicPwr + '}
 BONUS_NAME_SIZE = 12
@@ -33,7 +36,8 @@ def battle_chars(disasm):
     return chars
 
 def battle_encoder(disasm):
-    from map.dialog import NAMES
+    esc = json.loads(Path(disasm, 'tools/char_table/battle_escape.json').read_text(encoding='utf-8'))
+    names = {v[1:-1]: 2 + (int(k, 16) & 0xff) for k, v in esc.items() if 0x0200 <= int(k, 16) < 0x020e and len(k) == 6}
     chars = battle_chars(disasm)
 
     def encode(body):
@@ -44,8 +48,8 @@ def battle_encoder(disasm):
             if body[i] == '{':
                 j = body.index('}', i)
                 k = body[i + 1:j]
-                if k in NAMES:
-                    codes += [chars[ch] for ch in NAMES[k]]
+                if k in names:
+                    codes.append(names[k])
                 else:
                     codes.append({'n': 1, 'key': 0x12, 'wait': 0x12}[k])
                 i = j + 1

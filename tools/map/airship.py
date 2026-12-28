@@ -49,7 +49,8 @@ def main(disasm, out, rom=None):
                (0x48, -16, -24, 6, 4)]
     depth = [image(n, x0, y0, 8 * w, 8 * h, 1) for n, x0, y0, w, h in PARK_FR[2:]]
     use = Counter(v for im in park + depth for r in im for v in r if v)
-    from march import lab, DAC
+    from march import lab
+    from colorconv import DAC
     def glab(w): return lab([DAC[w >> 1 & 7], DAC[w >> 5 & 7], DAC[w >> 9 & 7]])
     fixed = [0x222, 0x444, 0x888, 0xCCC]
     src_lab = {i: lab(rgb(1, i)) for i in use}

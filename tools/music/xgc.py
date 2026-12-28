@@ -1,4 +1,4 @@
-import bisect, struct, sys
+import struct, sys
 
 def fm_command_size(b):
     if b == 0x0F:
@@ -38,82 +38,118 @@ def frame_ends(data, size, is_end):
         if is_end(b):
             out.append(p)
     return out
+BYTE_COST = 5
+WAIT_CAP = 40
+MATCH_WAITS = [0, 0] + [1 + m // 7 + (m % 7 >= 4) for m in range(2, 32)]
 def pack(data, ends, base):
     data = bytes(data)
     if not data:
         return b''
     ends = sorted(set(ends))
-    assert ends[-1] == len(data), 'part must end on a frame end'
-    ends_set = set(ends)
-    out = bytearray()
-    def last_end_before(start):
-
-        k = bisect.bisect_left(ends, start + 256) - 1
-        assert k >= 0 and ends[k] > start, 'frame too large at %d' % start
-        return ends[k]
+    n = len(data)
+    assert ends[-1] == n, 'part must end on a frame end'
+    mlen, mdist = [0] * (n + 1), [0] * (n + 1)
     pairs = {}
-    for i in range(len(data) - 1):
-        pairs.setdefault(data[i:i + 2], []).append(i)
-    def match(i):
-
-        refs = pairs.get(data[i:i + 2], [])
-        k = bisect.bisect_left(refs, i) - 1
-        best = dist = 0
-        limit = min(31, len(data) - i)
-        while k >= 0 and refs[k] >= i - 256:
-            r, n = refs[k], 2
-            while n < limit and data[r + n] == data[i + n]:
-                n += 1
-            if n > best:
-                best, dist = n, i - r
-                if n == limit:
+    for i in range(n - 1):
+        refs = pairs.setdefault(data[i:i + 2], [])
+        limit = min(31, n - i)
+        best = 0
+        for r in reversed(refs):
+            if r < i - 256:
+                break
+            if best and data[r + best] != data[i + best]:
+                continue
+            k = 2
+            while k < limit and data[r + k] == data[i + k]:
+                k += 1
+            if k > best:
+                best = k
+                mlen[i], mdist[i] = k, i - r
+                if k == limit:
                     break
-            k -= 1
-        return best, dist
-    def block(lit, length=0, distance=0):
-        lit = bytes(lit)
-        remain = 0x100 - ((base + len(out)) & 0xFF)
-        if 1 + len(lit) + (1 if length else 0) > remain:
-            n = remain - 1
-            out.append(n << 5 | 1)
-            out.extend(lit[:n])
-            lit = lit[n:]
-        if lit or length:
-            out.append(len(lit) << 5 | length)
-            out.extend(lit)
-            if length:
-                out.append(-distance & 0xFF)
-    i = chunk = 0
-    lit = bytearray()
-    max_end = last_end_before(0)
-    while i < len(data):
-        if i in ends_set and i - chunk >= 32:
-            if lit:
-                block(lit)
-                lit = bytearray()
-            out.append(0)
-            chunk = i
-            max_end = last_end_before(i)
-        length, distance = match(i) if i + 2 <= len(data) else (0, 0)
-        if i + max(length, 1) > max_end:
-            length = 0
-        if length >= 3 and i + 2 <= len(data) and match(i + 1)[0] > length + 1:
-            length = 0
-        if length >= 3:
-            block(lit, length, distance)
-            lit = bytearray()
-            i += length
-        else:
-            lit.append(data[i])
-            i += 1
-            if len(lit) == 7:
-                block(lit)
-                lit = bytearray()
-    if lit:
-        block(lit)
-    out.append(0)
+        refs.append(i)
+    INF = 1 << 60
+    B = BYTE_COST
+    is_end = bytearray(n + 1)
+    for e in ends:
+        is_end[e] = 1
+    steps = [(m, MATCH_WAITS[m] + B, MATCH_WAITS[m]) for m in range(32)]
+    total = {0: (0, base, None, None)}
+    for a in [0] + ends[:-1]:
+        if a not in total:
+            continue
+        cost0, pos0 = total[a][:2]
+        top = min(255, n - a)
+        cost = [INF] * (top + 1)
+        waits, pos, back = [0] * (top + 1), [0] * (top + 1), [None] * (top + 1)
+        cost[0], waits[0], pos[0] = 0, 4, pos0
+        reached = False
+        for j in range(top + 1):
+            aj = a + j
+            mc, mfrom, mp, mw = INF, 0, 0, 0
+            for f in range(j - 1, max(j - 8, -1), -1):
+                c = cost[f]
+                if c >= INF:
+                    continue
+                L = j - f
+                p, w = pos[f], waits[f] + 2
+                c += 2 + B * (1 + L)
+                if p & 255 == 255:
+                    p += 1; w += 1; c += 1 + B
+                room = 255 - (p & 255) - L
+                if room >= 0:
+                    if c < cost[j]:
+                        cost[j], waits[j], pos[j], back[j] = c, w, p + 1 + L, (f, L, 0)
+                    if room and c < mc:
+                        mc, mfrom, mp, mw = c, f, p + 2 + L, w
+            c = cost[j]
+            if c >= INF:
+                continue
+            if j and is_end[aj]:
+                w = waits[j]
+                t = cost0 + c + 4 + B + (0 if w <= WAIT_CAP else (w - WAIT_CAP) ** 2)
+                if aj not in total or t < total[aj][0]:
+                    total[aj] = (t, pos[j] + 1, a, (back, pos))
+                if w > WAIT_CAP + 12:
+                    break
+            m = mlen[aj]
+            if m > top - j:
+                m = top - j
+            if m < 2:
+                continue
+            p, w = pos[j], waits[j] + 1
+            c += 1 + B
+            if p & 255 == 255:
+                p += 1; w += 1; c += 1 + B
+            f, L, p = j, 0, p + 2
+            if mc < c:
+                f, L, p, w, c = mfrom, j - mfrom, mp, mw, mc
+            for m, dc, dw in steps[2:m + 1]:
+                if c + dc < cost[j + m]:
+                    t = j + m
+                    cost[t], waits[t], pos[t], back[t] = c + dc, w + dw, p, (f, L, m)
+    assert n in total, 'frame too large'
+    chunks, e = [], n
+    while e:
+        chunks.append((total[e][2], e, total[e][3][0]))
+        e = total[e][2]
+    out = bytearray()
+    for a, e, back in reversed(chunks):
+        blocks, j = [], e - a
+        while j:
+            blocks.append(back[j])
+            j = back[j][0]
+        for f, L, m in reversed(blocks):
+            if (base + len(out)) & 255 == 255:
+                out.append(1)
+            at = a + f
+            out.append(L << 5 | m)
+            out += data[at:at + L]
+            if m:
+                out.append(-mdist[at + L] & 255)
+        out.append(0)
     out = bytes(out)
-    assert unpack(out, base) == data, 'packed part does not unpack to its input'
+    assert base + len(out) == total[n][1] and unpack(out, base) == data, 'packed part does not unpack to its input'
     return out
 def pack_stream(data, loop, loop_cmd, size, is_end):
     body = data[:-4]

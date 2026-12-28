@@ -184,3 +184,22 @@ pal_upload_run:
 4:
     movem.l (%sp)+,%d2-%d3/%a2-%a4
     rts
+
+    .globl  dma_last_first
+    .type   dma_last_first, @function
+    .align  2
+dma_last_first:
+    move.l  4(%sp), %a0
+    move.l  8(%sp), %d0
+    movem.l %d2-%d7/%a2, -(%sp)
+    movem.l (%a0), %d4-%d7
+    bra.s   2f
+1:  movem.l -16(%a0), %d1-%d3/%a2
+    cmpa.w  #0, %a2
+    blt.s   3f
+    movem.l %d1-%d3/%a2, (%a0)
+    lea     -16(%a0), %a0
+2:  dbra    %d0, 1b
+3:  movem.l %d4-%d7, (%a0)
+    movem.l (%sp)+, %d2-%d7/%a2
+    rts

@@ -58,7 +58,7 @@ extern u16 btl_bg_max;
 #define SL_OFS 32
 #define SL_LINES 152
 #define SL_N ((SL_LINES + SL_OFS + 32) >> SL_SH)
-#define SL_BIAS 0x0f1f
+#define SL_BIAS 0x0f1e
 #define SL_OVER 0xe0c0
 extern u16 btl_sl[SL_N];
 _Static_assert(SL_N == 27, "pty_draw.s SL_LONGS");
@@ -72,7 +72,7 @@ static inline bool btl_spr_fit(s16 y, u16 size)
     if (!SPR_LINES) return TRUE;
     u16 o = (u16)(y + SL_OFS);
     if (o >= SL_LINES + SL_OFS) return TRUE;
-    u16 *a = &btl_sl[o >> SL_SH], *e = &btl_sl[(o + ((size & 3) << 3) + 7) >> SL_SH], *t = a;
+    u16 *a = &btl_sl[(o + 4) >> SL_SH], *e = a + (size & 3), *t = a;
     u16 w = 0x100 + ((size >> 2) & 3) + 1;
     do {
         u16 v = *t + w;
@@ -86,6 +86,7 @@ static inline bool btl_spr_fit(s16 y, u16 size)
     return TRUE;
 }
 void btl_spr_note(u16 n0, u16 n1);
+extern u8 btl_boss_step;
 extern u16 btl_spr_cap;
 extern u8 btl_dragon_horn;
 extern u8 btl_fight_block[4];
@@ -107,17 +108,19 @@ u32 btl_aura_row(s16 x, s16 y);
 void btl_mon_box(u8 m, s16 *cx, s16 *cy, s16 *top, s16 *bottom, u8 *w);
 u8 btl_rand(void);
 void btl_mon_flip(u8 m);
+void btl_mon_jump(u8 m, s16 x, s16 y, bool add);
 void btl_mon_vflip(u8 m);
 u8 btl_mon_facing(u8 m);
 void btl_mon_vis(u8 m, bool show);
 void btl_boss_fade(u8 r, u8 g);
 void btl_mon_shift(s8 dx);
 void btl_mon_imp(u8 m);
+void btl_target_pal(u8 target, const u8 *map, const u16 *s);
+void btl_target_pal_end(void);
 void btl_mon_priority(u8 m, bool high);
 void btl_mon_move(u8 m, s16 dx);
 void btl_mon_sink(u8 m, s16 dy);
 void btl_mon_sink_done(void);
-extern u8 btl_anim_rate_max;
 u8 ff6_mask(u8 m);
 bool btl_monster_entry_exit(u8 type, u8 mask, bool exiting);
 bool btl_band_x(s16 *x);

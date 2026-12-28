@@ -9,9 +9,9 @@
 
     .equ E_CONDEMN, 28
     .equ E_SIZE, 88
+    .equ E_MAXHP, -8
 
     .equ H_HP, 10
-    .equ H_MAXHP, 12
     .equ H_SIZE, 38
 
     .equ B_POSX, 6
@@ -82,6 +82,8 @@ pty_plain:
     bne     slow
     tst.b   E_CONDEMN(%a2)
     bne     slow
+    moveq   #0,%d5
+    move.w  E_MAXHP(%a2),%d5
     moveq   #0,%d7
     move.b  (%a1),%d7
     cmpi.w  #16,%d7
@@ -103,8 +105,6 @@ pty_plain:
     move.w  H_HP(%a3),%d1
     beq     slow
     lsl.l   #3,%d1
-    moveq   #0,%d5
-    move.w  H_MAXHP(%a3),%d5
     move.w  %d7,%d0
     mulu.w  #O_SIZE,%d0
     lea     obj,%a3

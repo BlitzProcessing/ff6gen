@@ -119,6 +119,7 @@ static void logo_start(void)
     VDP_setHIntCounter(0);
     VDP_setHInterrupt(TRUE);
     SYS_enableInts();
+    pal_changed(); screen_update();
     SYS_doVBlankProcess();
     VDP_setEnable(TRUE);
 }
@@ -325,12 +326,8 @@ static void relight_k(u16 k, u16 f)
     }
     for (u16 r = (scan_v(f) + 1) / 8; r < scan_r1; r++) if (bg_lit_rows(r) >> k & 1) scan_row(r);
 }
-void title_attract_start(u16 f, bool load)
+void title_attract_start(u16 f)
 {
-    if (load) {
-        load_tiles_lz(cloud_tiles, T_CLOUD);
-        load_tiles_lz(lit_tiles, T_LIT);
-    }
     for (u16 i = 1; i < 12; i++) pal_cur[16 + i] = bank_pal[i];
     att_t0 = vtimer - (f - F_END);
     bolts_reset();

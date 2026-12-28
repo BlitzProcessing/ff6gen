@@ -1,4 +1,4 @@
-import content
+import content, settings
 
 ROOMS = {'INN', 'WEAPON SHOP', 'ARMOR SHOP', 'ARSENAL', 'RELICS', 'ITEM SHOP', 'CAFE', 'GENERAL STORE',
          'ENGINE ROOM', 'AUCTION HOUSE', 'CHOCOBO STABLE', 'BASEMENT 1', 'BASEMENT 2', 'CLASSROOM',
@@ -33,4 +33,4 @@ def area_names(maps, props, dlg, ents):
             frontier = nxt
         if found is None and own[mid]: found = mid
         out[mid] = None if found is None else dlg.titles[props[found].name]
-    return out
+    return {mid: settings.place(t) for mid, t in out.items()}

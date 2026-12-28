@@ -1,3 +1,11 @@
+    .equ L_CX, 0
+    .equ L_CY, 2
+    .equ L_MX, 4
+    .equ L_MY, 6
+    .equ L_ATTR, 8
+    .equ L_WT, 10
+    .equ L_WH, 12
+
     .equ F_TX, 0
     .equ F_MW, 2
     .equ F_LX, 4
@@ -197,4 +205,93 @@ fire_vis:
 2:  addq.l  #4,%a0
     dbra    %d5,1b
     movem.l (%sp)+,%d2-%d6/%a2
+    rts
+
+    .align 2
+    .globl lamp_put
+lamp_put:
+    movem.l %d2-%d7/%a2,-(%sp)
+    move.l  32(%sp),%a1
+    move.l  36(%sp),%a0
+    move.l  40(%sp),%a2
+    move.w  46(%sp),%d7
+    move.w  50(%sp),%d6
+    move.w  (%a2)+,%d3
+    move.w  (%a2)+,%d4
+    move.w  (%a2)+,%d5
+    moveq   #0,%d0
+    subq.w  #1,%d7
+    bcs.w   9f
+1:  move.w  (%a0)+,%d1
+    move.w  (%a0)+,%d2
+    sub.w   %d3,%d1
+    and.w   %d5,%d1
+    cmp.w   #352,%d1
+    bcc.w   2f
+    sub.w   %d4,%d2
+    and.w   (%a2),%d2
+    cmp.w   #256,%d2
+    bcc.w   2f
+    sub.w   #32,%d1
+    move.w  %d1,(%a1)+
+    move.w  %d2,%d1
+    sub.w   #32,%d1
+    move.w  %d1,(%a1)+
+    move.w  L_ATTR-L_MY(%a2),%d1
+    sub.w   L_WT-L_MY(%a2),%d2
+    subq.w  #1,%d2
+    cmp.w   L_WH-L_MY(%a2),%d2
+    bcc.s   3f
+    move.w  %d0,%d1
+    addq.w  #5,%d1
+    cmp.w   %d6,%d1
+    bhi.s   8f
+    movem.l %d3-%d7,-(%sp)
+    move.w  -4(%a1),%d3
+    move.w  -2(%a1),%d4
+    move.w  %d4,%d1
+    move.w  L_ATTR-L_MY(%a2),%d5
+    tst.w   L_WT-L_MY(%a2)
+    bne.s   4f
+    move.w  L_WH-L_MY(%a2),%d6
+    sub.w   %d2,%d6
+    addq.w  #7,%d6
+    lsr.w   #3,%d6
+    moveq   #3,%d7
+    sub.w   %d6,%d7
+    bcs.s   7f
+    add.w   %d6,%d5
+    lsl.w   #3,%d6
+    add.w   %d6,%d4
+    bra.s   5f
+4:  moveq   #31,%d7
+    sub.w   %d2,%d7
+    bcs.s   7f
+    lsr.w   #3,%d7
+    subq.w  #1,%d7
+    bcs.s   7f
+5:  lsl.w   #8,%d7
+    subq.l  #4,%a1
+    moveq   #3,%d6
+6:  move.w  %d3,(%a1)+
+    move.w  %d4,(%a1)+
+    move.w  %d5,(%a1)+
+    move.w  %d7,(%a1)+
+    addq.w  #8,%d3
+    addq.w  #4,%d5
+    dbra    %d6,6b
+    sub.w   #32,%d3
+    move.w  %d3,(%a1)+
+    move.w  %d1,(%a1)+
+    addq.w  #4,%d0
+7:  movem.l (%sp)+,%d3-%d7
+8:  move.w  L_ATTR-L_MY(%a2),%d1
+    and.w   #0x7fff,%d1
+3:  move.w  %d1,(%a1)+
+    move.w  #0x0f00,(%a1)+
+    addq.w  #1,%d0
+    cmp.w   %d6,%d0
+    bcc.s   9f
+2:  dbra    %d7,1b
+9:  movem.l (%sp)+,%d2-%d7/%a2
     rts

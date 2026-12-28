@@ -20,10 +20,62 @@ NOW_ERR = {
     'terra': 0.010428824461996555,
     'umaro': 0.002391447313129902,
 }
+from colorconv import STEPS as _STEPS
 FIELD_PALS = {
     2: [0xA66, 0x68C, 0x222, 0x00C, 0x442, 0x8AA, 0x248, 0x080, 0xCEE, 0x6AC, 0x444, 0x448, 0x06A, 0x0AC, 0x642],
     3: [0xCAA, 0x868, 0x222, 0x4AC, 0x008, 0x046, 0x46C, 0xACE, 0x242, 0x844, 0x4C8, 0x8A8, 0xEEE, 0x86E, 0xE6A],
 }
+FIELD_SHOWN = {
+    2: [0xA66, 0x46A, 0x000, 0x00A, 0x442, 0x8AA, 0x246, 0x060, 0xCEE, 0x6AC, 0x222, 0x248, 0x04A, 0x0AC, 0x422],
+    3: [0xCAA, 0x646, 0x000, 0x2AC, 0x00A, 0x046, 0x24C, 0x8CE, 0x242, 0x844, 0x4CA, 0x6A8, 0xEEE, 0x86E, 0xE48],
+}
+if _STEPS == 'even': FIELD_SHOWN = FIELD_PALS
+def refit(words, seen, floor={}):
+    import colorconv as cc
+    if cc.STEPS == 'even': return list(words)
+    lv = lambda w: ((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7)
+    ALL = np.array([cc.show(g) for g in cc.GEN], float)
+    LT = cc.cielab(ALL)[:, 0] * 100
+    lt = lambda w: float(LT[w2g(w)])
+    out, C = list(words), {}
+    for j, L in seen.items():
+        S, w = np.array([a for a, _ in L], float), np.array([b for _, b in L], float)
+        C[j] = (w[:, None] * cc.cie94_sq(S[:, None], ALL[None])).sum(0)
+    for _ in range(4):
+        for j in sorted(C, key=lambda j: -C[j].min()):
+            for k in np.argsort(C[j], kind='stable'):
+                q = g2w(int(k))
+                if max(abs(a - b) for a, b in zip(lv(q), lv(words[j]))) > 1 or LT[k] < floor.get(j, -1): continue
+                rest = [o for o in range(len(words)) if o != j and (o in C or words[o])]
+                if any(out[o] == q and words[o] != words[j] for o in rest): continue
+                if any(abs(lt(words[o]) - lt(words[j])) > 8 and (lt(words[o]) - lt(words[j])) * (lt(out[o]) - lt(q)) < -1e-6 for o in rest): continue
+                out[j] = q
+                break
+    return out
+def refit_battle(bset, rgb16, use):
+    import colorconv as cc
+    T, m16, rep, own = bset
+    seen = {}
+    for i, n in use.items():
+        if i and m16[i]: seen.setdefault(m16[i] - 1, []).append((rgb16[i], n))
+    skin = {m16[6] - 1: float(cc.cielab(np.array(rgb16[6], float))[0]) * 100 - 2} if use.get(6) else {}
+    skin = {j: v for j, v in skin.items() if j in seen}
+    return refit(T, seen, skin), m16, rep, own
+BATTLE_WHITE = {'terra': (7, {9: 0x24A})}
+WHITE = 0xCEE
+def eye_white(bset, pal16, rgb16, use, k, shown):
+
+    import colorconv as cc
+    T, m16, _, _ = refit_battle(bset, rgb16, use)
+    T, j = list(T), m16[k] - 1
+    T[j] = WHITE
+    show = lambda w: cc.show(((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7))
+    near = lambda i: min((q for q in range(CAP) if q not in (j, m16[6] - 1)),
+                         key=lambda q: float(cc.cie94_sq(np.array(rgb16[i], float), np.array(show(T[q]), float))))
+    at = {i: j if i == 2 else near(i) if m16[i] - 1 == j else m16[i] - 1 for i in range(1, 16)}
+    for i, w in shown.items(): T[at[i]] = w
+    return battle_set(pal16, use, None, fit=(T, at))
+
 def w2g(w): return ((w >> 1) & 7) * 64 + ((w >> 5) & 7) * 8 + ((w >> 9) & 7)
 def g2w(g): return ((g // 64) << 1) | (((g // 8) % 8) << 5) | ((g % 8) << 9)
 
@@ -41,7 +93,6 @@ def dist_table(hue_w=1.0):
         dh2 = np.maximum(d2 - dl2 - dc2, 0)
         _D[hue_w] = (dl2 + dc2 + hue_w * hue_w * dh2).astype(np.float32)
     return _D[hue_w]
-
 def sheet_usage(spr, gfx, head_w=3):
     use = Counter()
     for n, t in enumerate(spr.pixels(gfx, range(len(spr.offs)))):
@@ -54,7 +105,6 @@ def weights(pal, use):
     w = np.zeros(512)
     for i, k in use.items(): w[w2g(pal[i])] += k
     return w / (w.sum() or 1)
-
 class _Char:
     def __init__(self, w, pal=None, use=None, protect=(), apart=True):
         D = dist_table()
@@ -94,6 +144,7 @@ def _protected(c, S, sub):
         err += c.rwx[c.oth] @ d
     return err, took
 def best_m(c, S, m):
+
     S = list(S)
     if (len(S), m) not in _subs:
         _subs[len(S), m] = np.array(list(itertools.combinations(range(len(S)), min(m, len(S)))), dtype=np.int16)
@@ -123,7 +174,6 @@ def assignment(c, S, m):
         out[c.idx[r]] = min(rest, key=lambda t: (D[c.rg[r], t], t))
     return out
 def kmedoid(w, k):
-
     D = dist_table()
     pts = np.nonzero(w)[0]
     ww, Dm = w[pts], D[pts]
@@ -189,11 +239,28 @@ def field_layout(spr, party):
             maps[n] = [0] + [1 + min(range(15), key=lambda k: (Dh[w2g(pal[i]), S[k]], k)) for i in range(1, 16)]
             err[n] = e[n]
     return dict(pals=pals, maps=maps, err=err)
-def battle_own(rgb16, use):
+BATTLE_HEAD = 2.5
+BATTLE_KEEP = {'edgar': {2: 6}}
+BIG, DRIFT = .08, 12
+def battle_own(rgb16, use, body=None):
     D, L, GL = cie94_dist(rgb16)
     alone = [i for i in PROTECT if i in use]
     w = np.array([0 if i in alone or not i else use.get(i, 0) for i in range(16)], float) / sum(use.values())
-    k, best = CAP - len(alone), None
+    S = own_fit(D, w, CAP - len(alone))
+    if body:
+        n = sum(body.values())
+        big = [i for i in range(1, 16) if i not in alone and body.get(i, 0) >= BIG * n]
+        if any(D[i, S].min() > DRIFT ** 2 for i in big):
+            for i in big: w[i] += body[i] / n
+            S = own_fit(D, w, CAP - len(alone))
+    skin = [int(np.where(GL[:, 0] < L[i, 0] - 2, 1e9, D[i]).argmin()) for i in alone]
+    at = {i: n for n, i in enumerate(alone)}
+    for i in range(1, 16):
+        if i not in at: at[i] = len(alone) + int(D[i, S].argmin())
+    return [g2w(q) for q in skin + S], at
+def own_fit(D, w, k):
+
+    best = None
     for t in range(10):
         S, r = [], np.random.default_rng(t)
         while len(S) < k:
@@ -209,12 +276,7 @@ def battle_own(rgb16, use):
                 if c[q] < c[S[i]] - 1e-9: S[i] = q; moved = True
         e = w @ D[:, S].min(1)
         if best is None or e < best[0] - 1e-9: best = (e, S)
-    S = best[1]
-    skin = [int(np.where(GL[:, 0] < L[i, 0] - 2, 1e9, D[i]).argmin()) for i in alone]
-    at = {i: n for n, i in enumerate(alone)}
-    for i in range(1, 16):
-        if i not in at: at[i] = len(alone) + int(D[i, S].argmin())
-    return [g2w(q) for q in skin + S], at
+    return best[1]
 PROTECT = (6,)
 def rgb_dist(rgbs, hue_w=HUE_W):
     import colorconv as cc
@@ -234,24 +296,50 @@ def armor_look(rgb16, use, pals):
     S = {gp: [w2g(w) for w in ws] for gp, ws in pals.items()}
     gp = min(S, key=lambda g: (sum(n * D[i, S[g]].min() for i, n in use.items()), g))
     return gp, [0] + [1 + int(D[i, S[gp]].argmin()) for i in range(1, 16)]
+ARMOR_MIX, ARMOR_ODD = 3, 10
+CHOCO_MIX, CHOCO_ODD = 13, 2
+def light_dither(rgb16, look, pals, mix, odd, near=(), dl=20):
+
+    import colorconv as cc
+    gp, m = look
+    col = [np.array(cc.show(((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7)), float) for w in pals[gp]]
+    L = [float(cc.cielab(c)[0]) * 100 for c in col]
+    err = lambda i, c: float(cc.cie94_sq(np.array(rgb16[i], float), c))
+    k = m[mix] - 1
+    j = min((j for j in range(len(col)) if j == k or abs(L[j] - L[k]) <= dl), key=lambda j: err(mix, (col[j] + col[k]) / 2))
+    m = list(m)
+    m[mix], m[odd] = 1 + j, 1 + k
+    for i in near: m[i] = 1 + min(range(len(col)), key=lambda j: err(i, col[j]))
+    return gp, m
 def armor_battle(rgb16, use):
 
-    D = rgb_dist(rgb16)
+    import colorconv as cc
+    from functools import lru_cache
     idx = sorted(use)
-    w = np.array([use[i] for i in idx], float) / sum(use.values())
-    C = D[idx]
-    cost = lambda S: float(w @ C[:, S].min(1))
-    S = []
-    for _ in range(CAP): S.append(min((q for q in range(512) if q not in S), key=lambda q: (cost(S + [q]), q)))
-    moved = True
-    while moved:
-        moved = False
-        for k in range(CAP):
-            q = min(range(512), key=lambda q: (cost(S[:k] + [q] + S[k + 1:]), q))
-            if cost(S[:k] + [q] + S[k + 1:]) < cost(S) - 1e-12: S[k] = q; moved = True
-    return [g2w(q) for q in S], {i: int(D[i, S].argmin()) for i in range(1, 16)}
+    G = np.array([cc.show((r, g, b)) for r in range(8) for g in range(8) for b in range(8)], float)
+    C = np.array([use[i] for i in idx], float)[:, None] * np.sqrt(cc.cie94_sq(np.array([rgb16[i] for i in idx], float)[:, None], G[None]))
+    @lru_cache(None)
+    def one(mask):
+        c = C[[a for a in range(len(idx)) if mask >> a & 1]].sum(0)
+        return float(c.min()), int(c.argmin())
+    @lru_cache(None)
+    def best(mask, k):
+        if not mask: return 0., ()
+        if not k: return 1e18, ()
+        lo = mask & -mask
+        rest = sub = mask ^ lo
+        got = (1e18, ())
+        while True:
+            e, q = one(sub | lo)
+            e2, more = best(rest ^ sub, k - 1)
+            if e + e2 < got[0]: got = (e + e2, ((sub | lo, q),) + more)
+            if not sub: return got
+            sub = (sub - 1) & rest
+    sets = best((1 << len(idx)) - 1, CAP)[1]
+    at = {i: k for k, (mask, _) in enumerate(sets) for a, i in enumerate(idx) if mask >> a & 1}
+    at = {i: at.get(ARMOR_MIX if i == ARMOR_ODD else i, 0) for i in range(1, 16)}
+    return [g2w(q) for _, q in sets], at
 def look_map(pal16, use, pals, allowed=None, gpal=None):
-
     D = dist_table()
     use = use or {i: 1 for i in range(1, 16)}
     def cost(gp, cols):

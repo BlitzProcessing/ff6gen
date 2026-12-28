@@ -78,6 +78,13 @@
             LD      A, (PITCH_STEP)
             OR      A
             JP      Z, .plain
+            INC     A
+            JR      NZ, .pitched
+            BIT     2, C
+            JR      NZ, .pitched
+            LD      (pitchPrev+2), A
+            JP      .plain
+.pitched
             CALL    pitchFunc
             JP      .passed
 .plain

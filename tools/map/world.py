@@ -7,13 +7,14 @@ from collections import Counter
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, '..'))
-from cdedupe import dedupe
+from cdedupe import dedupe, to_page
 sys.path.insert(0, os.path.join(HERE, '..', 'gfx'))
 from convert import reduce_colors, cdist
 from snesgfx import bgr555_to_rgb, rgb_to_md, pack_md_tile
 from entrances import _load
 import content
 MOD_WEIGHT = 15
+DARK_L = .095
 WATER = (0x44, 0x45, 0x54, 0x55)
 FALL = (0x67, 0x6B, 0x77)
 FALL_COL = (0x6D, 0x6E, 0x6F)
@@ -21,7 +22,6 @@ def words(vals, per, fmt):
     return ',\n'.join('    ' + ', '.join(fmt % v for v in vals[i:i + per]) for i in range(0, len(vals), per))
 CHROMA = 3
 LM_RARE = 20
-
 def ui_cols():
     src = open(os.path.join(HERE, '..', '..', 'gamerom', 'src', 'ui_gfx.h')).read()
     v = {k: int(x, 16) for k, x in re.findall(r'#define UI_COL_(\w+) 0x([0-9A-Fa-f]+)', src)}
@@ -61,7 +61,8 @@ def landmarks(disasm, rom_path, tmap, meta, mods, mod_tiles, refs, use, pals, in
     for (x, y) in lmcells:
         groups.setdefault(find(at_(x, y)), set()).add(at_(x, y))
     import numpy as np
-    from march import lab, DAC
+    from march import lab
+    from colorconv import DAC
     md_lab = {}
     def mlab(c):
         if c not in md_lab: md_lab[c] = lab([DAC[(c >> 1) & 7], DAC[(c >> 5) & 7], DAC[(c >> 9) & 7]])
@@ -175,9 +176,13 @@ def main(disasm, rom_path, out):
     img, rgbs = cw.world_index(disasm)
     wcnt, wadj = ev.stats(img, len(rgbs))
     pal = [0] * 128
+
+    dark = cc.cielab(rgbs)[:, 0] < DARK_L
     for p0 in range(0, 128, 16):
         ix = list(range(p0, p0 + 16))
-        for i, g in zip(ix, cc.convert([rgbs[i] for i in ix], wcnt[ix], wadj[np.ix_(ix, ix)])): pal[i] = cc.md_word(g)
+        a = [rgbs[i] for i in ix], wcnt[ix], wadj[np.ix_(ix, ix)]
+        with cc.even_steps(): even = cc.convert(*a)
+        for i, e, g in zip(ix, even, cc.convert(*a)): pal[i] = cc.md_word(g if dark[i] else e)
     glab = {}
     def gl(c):
         if c not in glab: glab[c] = cc.GEN_LAB[((c >> 1) & 7) * 64 + ((c >> 5) & 7) * 8 + ((c >> 9) & 7)]
@@ -381,6 +386,7 @@ def main(disasm, rom_path, out):
          'extern const u16 world_minimap[64 * 8];']
     text, saved = dedupe('\n'.join(c) + '\n')
     vprint('world_data.c: %d bytes of identical arrays shared' % saved)
+    text = to_page(text, 11, ('trench_arrow',))
     open(os.path.join(out, 'world_data.c'), 'w').write(text)
     open(os.path.join(out, 'world_data.h'), 'w').write('\n'.join(h) + '\n')
     vprint('world: %d tiles (%d source), palettes %s + backdrop %03X, colour error %d, %d entrances, %d mods, %d KB' % (
@@ -388,7 +394,8 @@ def main(disasm, rom_path, out):
     vprint('world landmarks: %d kinds, %d sites, %d tiles in PAL3, error %d -> %d' % (len(lm[2]), len(lm[3]), lm[4], lm[5], lm[6]))
 def castle(disasm, c):
     from snesgfx import decode_4bpp_tile
-    from march import lab, DAC
+    from march import lab
+    from colorconv import DAC
     gfx = open(os.path.join(disasm, 'assets/gfx/world_misc_sprite.4bpp'), 'rb').read()
     palw = open(os.path.join(disasm, 'assets/gfx/world_1_sprite.pal'), 'rb').read()
     tile = lambda t: decode_4bpp_tile(gfx[(t - 0x140) * 32:(t - 0x140) * 32 + 32])
@@ -449,7 +456,8 @@ def arrows(disasm, c):
     vprint('trench arrows: palette %s' % ' '.join('%03X' % v for v in pal[:7]))
 def ship(disasm, c):
     from snesgfx import decode_4bpp_tile
-    from march import lab, DAC
+    from march import lab
+    from colorconv import DAC
     gfx = open(os.path.join(disasm, 'assets/gfx/world_misc_sprite.4bpp'), 'rb').read()
     palw = open(os.path.join(disasm, 'assets/gfx/map_sprite_pal/cyan_shadow_setzer.pal'), 'rb').read()
     tile = lambda t: decode_4bpp_tile(gfx[(t - 0x140) * 32:(t - 0x140) * 32 + 32])
@@ -490,7 +498,8 @@ def ship(disasm, c):
     vprint('world ship: %d tiles, offsets %s, palette %s' % (len(tiles), offs, ' '.join('%03X' % v for v in pal)))
 def esper(disasm, c, out):
     from snesgfx import decode_4bpp_tile
-    from march import lab, DAC
+    from march import lab
+    from colorconv import DAC
     gfx = open(os.path.join(disasm, 'assets/gfx/world_misc_sprite.4bpp'), 'rb').read()
     palw = open(os.path.join(disasm, 'assets/gfx/world_esper_terra.pal'), 'rb').read()
     tile = lambda t: decode_4bpp_tile(gfx[(t - 0x140) * 32:(t - 0x140) * 32 + 32])
@@ -537,7 +546,8 @@ def esper(disasm, c, out):
     body = body[body.index('field_spr_pal[32]'):]
     fsp = [int(v, 16) for v in re.findall(r'0x([0-9A-Fa-f]{3})', body[:body.index('};')])]
     assert len(fsp) == 32
-    fpals = {2: fsp[1:16], 3: fsp[17:27]}
+    assert fsp[1:16] == spal.FIELD_SHOWN[2]
+    fpals = {2: spal.FIELD_PALS[2], 3: spal.FIELD_PALS[3][:10]}
     def md_pal(raw):
         return [0] + [cc.md_word(cc.nearest([(w >> sh & 31) * 255 // 31 for sh in (0, 5, 10)]))
                       for w in (raw[2 * i] | raw[2 * i + 1] << 8 for i in range(1, 16))]

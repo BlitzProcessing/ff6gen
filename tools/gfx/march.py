@@ -7,19 +7,21 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 import march_ground as M
+import colorconv as cc
 from aplib import c_tile_blocks, pack, unpack
+from cdedupe import to_page
 from snesgfx import decode_4bpp_tile, pack_md_tile
 from title_ppu import asm_tables
 OPEN = os.path.join(HERE, '..', '..', 'disasm', 'src', 'cutscene', 'opening.asm')
 CUT = os.path.join(HERE, '..', '..', 'disasm', 'src', 'cutscene', 'cutscene_main.asm')
 GROUND = M.GROUND + 8
 BANDS = 24
-
-DAC = [v * 34 for v in range(8)]
 C3TO5 = [0, 4, 8, 13, 17, 22, 26, 31]
 DARKER = 4
 CLOSE = 6
 GEN = [(r, g, b) for r in range(8) for g in range(8) for b in range(8)]
+
+DAC = [v * 34 for v in range(8)]
 def lab(rgb):
     c = np.array(rgb, float) / 255
     c = np.where(c > 0.04045, ((c + 0.055) / 1.055) ** 2.4, c / 12.92)
@@ -27,18 +29,22 @@ def lab(rgb):
     xyz = xyz / [0.9505, 1.0, 1.089]
     f = np.where(xyz > 0.008856, np.cbrt(xyz), 7.787 * xyz + 16 / 116)
     return np.array([116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])])
-GEN_LAB = np.array([lab([DAC[v] for v in g]) for g in GEN])
-BLUE_BIAS = 3
-def genesis(c5, below=None, bias=0):
-    t = lab([v * 255 // 31 for v in c5])
-    d = ((GEN_LAB - t) ** 2).sum(1)
-    d = d + bias * (np.maximum(0, t[1] - GEN_LAB[:, 1]) ** 2 + np.maximum(0, GEN_LAB[:, 2] - t[2]) ** 2)
+GEN_RGB = np.array([cc.show(g) for g in GEN], float)
+GEN_LAB = cc.cielab(GEN_RGB) * 100
+GREYER = 1.5
+def genesis(c5, below=None, greyer=0):
+
+    c = np.array([v * 255 // 31 for v in c5], float)
+    d = cc.cie94_sq(c, GEN_RGB)
     if below is not None:
         d = np.where([sum(y - x for x, y in zip(g, below)) == 1 and all(x <= y for x, y in zip(g, below))
                       for g in GEN], d, np.inf)
+    d = np.sqrt(d)
+    d = np.where(d <= d.min() + greyer, np.hypot(GEN_LAB[:, 1], GEN_LAB[:, 2]), np.inf)
     return GEN[int(d.argmin())]
 def to5(g):
     return C3TO5[g[0]] | C3TO5[g[1]] << 5 | C3TO5[g[2]] << 10
+
 def asm_items(path):
     import re
     out, cur, skip = {}, None, []
@@ -106,31 +112,36 @@ def sprites(blob, items, pal_of):
             anim.append((pose_of[lab], dur))
         anims.append(anim)
     return poses, anims
-HAZE_SNOW = {(4, 5, 6): [((3, 4, 5), (3, 4, 5)), ((3, 4, 5), (3, 4, 4)), ((3, 4, 4), (2, 3, 4)), ((2, 3, 4), (2, 3, 3))],
-             (3, 5, 6): [((2, 4, 5), (2, 4, 5)), ((2, 4, 5), (3, 4, 4)), ((2, 3, 4), (2, 3, 4)), ((1, 2, 3), (2, 3, 3))]}
+HAZE_SNOW = {(3, 4, 5): [((3, 4, 4), (3, 4, 5)), ((2, 4, 4), (3, 3, 4)), ((2, 3, 3), (2, 3, 4)), ((1, 3, 3), (2, 2, 3))],
+             (2, 4, 5): [((2, 4, 4), (3, 3, 4)), ((2, 3, 3), (2, 3, 4)), ((1, 3, 3), (2, 2, 3)), ((1, 2, 2), (1, 2, 3))],
+             (2, 4, 4): [((2, 3, 3), (2, 3, 3)), ((1, 3, 3), (2, 2, 3)), ((1, 2, 2), (1, 2, 2)), ((1, 2, 2), (1, 2, 2))],
+             (2, 3, 3): [((1, 3, 3), (2, 2, 3)), ((1, 2, 2), (1, 2, 2)), ((1, 2, 2), (1, 2, 2)), ((0, 1, 1), (1, 1, 1))]}
 def words(vals, per, fmt):
     return ',\n'.join('    ' + ', '.join(fmt % v for v in vals[i:i + per]) for i in range(0, len(vals), per))
 def main(out):
     texture, rgb5, grid, raw = M.assets()
     tex = texture[:512, :512]
     assert np.array_equal(texture[512:, :512], tex) and np.array_equal(texture[:512, 512:], tex)
+
     c53 = lambda v: (int(v) * 7 + 15) // 31
     used, n_px = np.unique(tex, return_counts=True)
     c5 = {int(i): tuple(int(v) for v in rgb5[i]) for i in used if i}
-    md = {i: genesis(c, bias=BLUE_BIAS) for i, c in c5.items()}
+    md = {i: genesis(c) for i, c in c5.items()}
+    md[33] = (2, 4, 4)
+    assert c5[33] == (11, 16, 17) and md[34] == (2, 3, 3), (c5[33], md[34])
     for g in set(md.values()):
         grp = [i for i in md if md[i] == g]
         top = max(grp, key=lambda i: n_px[list(used).index(i)])
         for i in grp:
             if sum(c5[top]) - sum(c5[i]) >= DARKER:
-                md[i] = genesis(c5[i], below=g, bias=BLUE_BIAS)
-
+                md[i] = genesis(c5[i], below=g)
     dom = max(c5, key=lambda i: n_px[list(used).index(i)])
     for i in md:
         if md[i] != md[dom] and 0 < sum(c5[dom]) - sum(c5[i]) <= CLOSE:
-            md[i] = genesis(c5[i], below=md[dom], bias=BLUE_BIAS)
+            md[i] = genesis(c5[i], below=md[dom])
     cols = sorted(set(md.values()))
     assert len(cols) <= 15, len(cols)
+    assert set(HAZE_SNOW) <= set(cols), cols
     snes = [0] + [to5(g) for g in cols] + [0] * (15 - len(cols))
     lut = np.zeros(256, dtype=np.uint8)
     for i in md:
@@ -180,13 +191,8 @@ def main(out):
             town_map.append(town_tiles.setdefault(pack_md_tile(px), len(town_tiles) + 1) if any(map(any, px)) else 0)
     assert len(town_tiles) < 256
     tp = [(c & 31, c >> 5 & 31, c >> 10 & 31) for c in asm_tables(CUT)['TownPal1'] + asm_tables(OPEN)['TownPal2']]
-    def town_col(c, k):
-        g = genesis(c)
-        if k % 16 == 15:
-            g = (max(g[0] - 1, 0), max(g[1] - 1, 0), g[2])
-        return g
     tp_k = list(enumerate(tp))
-    town_pal = [to5(town_col(c, k)) if any(c) else 0 for k, c in tp_k]
+    town_pal = [to5(genesis(c, greyer=GREYER)) if any(c) else 0 for k, c in tp_k]
     tabs = asm_tables(OPEN)
     ff6_pal = {0: tabs['OpeningArmorPal']}
     for k in (1, 3, 4, 5):
@@ -356,10 +362,12 @@ def main(out):
          'extern const u8 march_band_a[MARCH_BANDS];',
          'extern const u8 march_band_n[MARCH_BANDS];',
          'extern const u8 march_band_base[MARCH_BANDS];']
-    open(os.path.join(out, 'march_data.c'), 'w').write('\n'.join(c) + '\n')
+    open(os.path.join(out, 'march_data.c'), 'w').write(to_page('\n'.join(c) + '\n', 11))
     open(os.path.join(out, 'march_data.h'), 'w').write('\n'.join(h) + '\n')
     vprint('march: %d tiles, %d colours, ring %d lines, A %s, %d bytes of data; the haze up to step %d, on %d bands; '
           'town %d tiles' % (len(uniq), len(cols), base, band_a, len(uniq) * 128 + 4096 + 32 + 280 + 48 + BANDS * 5,
                               max(levels), nh, len(town_tiles)))
 if __name__ == '__main__':
-    main(sys.argv[1])
+    import colorconv
+    with colorconv.even_steps():
+        main(sys.argv[1])

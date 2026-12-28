@@ -13,7 +13,7 @@ from cdedupe import dedupe
 from gba_magic import GBA_MAGIC
 from convert import reduce_colors, cdist, dither_pairs
 sys.path.insert(0, os.path.join(HERE, '..'))
-import content
+import content, settings
 from textpack import Codec
 from textpack_sources import battle_encoder, battle_entries, attack_encoder
 EVENT_GROUPS = content.GROUPS
@@ -124,9 +124,9 @@ def md_color(c):
     r, g, b = c & 31, c >> 5 & 31, c >> 10 & 31
     q = lambda v: (v * 7 + 15) // 31
     return q(r) << 1 | q(g) << 5 | q(b) << 9
-def md_pal(cols, weights=None, adj=None):
+def md_pal(cols, weights=None, adj=None, lines=None):
     import colorconv as cc
-    return [cc.md_word(g) for g in cc.convert([snes_color(c) for c in cols], weights, adj)]
+    return [cc.md_word(g) for g in cc.convert([snes_color(c) for c in cols], weights, adj, lines)]
 
 def md_pal16(pal, use=None):
     w = [use.get(v, 0) for v in range(1, 16)] if use else None
@@ -615,7 +615,7 @@ class BgPool:
     def start(self, bg, cells, rows, flow=None, backdrop=None):
         k = (bg, flow is not None, backdrop)
         if k not in self.jobs:
-            self.jobs[k] = self.ex.submit(_bg_job, (cells, rows), dict(flow=flow, backdrop=backdrop, edge=bg in EDGE_BGS, ramp=bg in RAMP_BGS))
+            self.jobs[k] = self.ex.submit(_bg_job, (cells, rows), dict(dither=BBG_RULE.get(bg, True), flow=flow, backdrop=backdrop, edge=bg in EDGE_BGS, ramp=bg in RAMP_BGS))
         return self.jobs[k]
     def get(self, *a, **kw):
         import copy
@@ -635,11 +635,29 @@ def convert_bg_usual(cells, rows, dither=True, flow=None, backdrop=None):
     if not dither: return plain
     n0 = len(plain[0])
     fits = lambda d: d[4] and len(d[0]) <= max(n0 * (1 + BBG_GROW), n0 + 8) and not (n0 <= 192 < len(d[0])) and         len(d[0]) <= BBG_MAX_TILES
-    cands = [(bg_error(cells, plain, rows) - BBG_FLAT_HEAD, 0, plain)]
-    for k, rule in enumerate((BBG_DITHER, FIELD_DITHER)):
-        d = convert_bg_(cells, rows, rule, flow, backdrop, contrast=not flow)
-        if fits(d): cands.append((bg_error(cells, d, rows), k + 1, d))
-    return min(cands, key=lambda c: c[:2])[2]
+    cands = [(bg_error(cells, plain, rows) - BBG_FLAT_HEAD, 0, plain, (False, None))]
+
+    cap, most = settings.get('battle_dither_strength'), settings.get('battle_dither_limit') / 100
+    cap = None if cap == 'auto' else float(cap)
+    held = lambda d: fits(d) and (most >= 1 or bg_checker(d, rows) <= most)
+    for k, rule in enumerate((BBG_DITHER if dither is True else dither, FIELD_DITHER)):
+        if cap == 0 or not most: break
+        d = convert_bg_(cells, rows, rule, flow, backdrop, contrast=not flow, dl=cap)
+        if not held(d): continue
+        e = bg_error(cells, d, rows)
+        cands.append((e, k + 1, d, (rule, cap)))
+        s = convert_bg_(cells, rows, rule, flow, backdrop, contrast=not flow, dl=min(BBG_PAIR_DL, cap or BBG_PAIR_DL))
+        if not held(s): continue
+        es = bg_error(cells, s, rows)
+        if es <= e + BBG_SOFT_HEAD and bg_detail(cells, s, rows) >= bg_detail(cells, d, rows) - BBG_SOFT_DETAIL:
+            cands[-1] = (min(e, es), k + 1, s, (rule, min(BBG_PAIR_DL, cap or BBG_PAIR_DL)))
+    best, (rule, dl) = min(cands, key=lambda c: c[:2])[2:]
+    if flow: return best
+    t = convert_bg_(cells, rows, rule, flow, backdrop, contrast=True, dl=dl, tint=True)
+    e0, e1, d0, d1 = bg_error(cells, best, rows), bg_error(cells, t, rows), bg_detail(cells, best, rows), bg_detail(cells, t, rows)
+    ok = held(t) and e1 < e0 and d1 >= d0
+    if t[:3] != best[:3]: vprint('  tint rule: CIE94 %.2f -> %.2f, structure %.3f -> %.3f: %s' % (e0, e1, d0, d1, 'tint' if ok else 'kept'))
+    return t if ok else best
 def snes_img(cells, rows):
     img = np.zeros((rows * 8, 256, 3))
     for (tx, ty), cols in cells.items():
@@ -736,8 +754,12 @@ def near_merge(tiles, mp, pals, flow=None):
         fl = w0 & 0x1800 if tiles[w0 & 0x7ff] == got['tiles'][w & 0x7ff] else w & 0x1800
         out.append(fl | remap[w & 0x7ff])
     return [got['tiles'][i] for i in live], out
-BBG_DITHER = (0.0, 0.75, 0.005)
+BBG_DITHER = (3.0, 0.7, 0.005)
+BBG_PAIR_DL = 8.0
+BBG_RULE = {11: (0.0, 0.75, 0.005)}
+BBG_SOFT_HEAD, BBG_SOFT_DETAIL = 0.15, 0.005
 BBG_FLAT_HEAD = 0.3
+
 BBG_CONTRAST = 5.0
 BBG_CONTRAST_TOUCH = 0.10
 FIELD_DITHER = (6.0, 0.5, 0.01)
@@ -763,7 +785,41 @@ def contrast_steps(cnt, adj, tbl, skip):
         g = tuple(min(7, max(0, v + sg)) for v in lv(tbl[c]))
         if g != lv(tbl[c]): out[c] = (cc.md_word(g),) * 2
     return out
-def convert_bg_(cells, rows, dither, flow=None, backdrop=None, edge=False, ramp=False, contrast=False):
+
+BBG_TINT, BBG_TINT_SHARE, BBG_TINT_DL, BBG_TINT_HUE, BBG_TINT_ERR = 4.0, .02, 8.0, 45, 1.35
+def tint_steps(cnt, adj, tbl):
+    import colorconv as cc
+    from convert import cie94
+    gen, total, out = cc.GEN_LAB * 100, sum(cnt.values()), dict(tbl)
+    hue = np.degrees(np.arctan2(gen[:, 2], gen[:, 1]))
+    chroma = np.hypot(gen[:, 1], gen[:, 2])
+    for c in sorted(cnt, key=lambda c: -cnt[c]):
+        g = ((tbl[c] >> 1) & 7, (tbl[c] >> 5) & 7, (tbl[c] >> 9) & 7)
+        s = cc.cielab(np.asarray(snes_color(c), float)) * 100
+        if not g[0] == g[1] == g[2] or not g[0] or np.hypot(s[1], s[2]) < BBG_TINT or cnt[c] < BBG_TINT_SHARE * total: continue
+        if not any(b != c and out[b] == tbl[c] and adj[b, c] + adj[c, b] for b in cnt): continue
+        e = cie94(s[None], gen)
+        ok = (chroma >= BBG_TINT) & (np.abs(gen[:, 0] - s[0]) <= BBG_TINT_DL) & \
+             (np.abs((hue - np.degrees(np.arctan2(s[2], s[1])) + 180) % 360 - 180) <= BBG_TINT_HUE)
+        k = int(np.where(ok, e, 1e9).argmin())
+        if ok[k] and e[k] <= BBG_TINT_ERR * e[g[0] * 73]: out[c] = cc.md_word(cc.GEN[k])
+    return out
+def bg_checker(res, rows):
+    from collections import Counter as C_
+    on = {}
+    for i, t in enumerate(res[0]):
+        px = np.array([[b >> 4, b & 15] for b in t]).reshape(8, 8)
+        q = np.pad(px, ((0, 1), (0, 1)), mode='wrap')
+        on[i] = ((q[1:, 1:] == px) & (q[:-1, 1:] != px) & (q[1:, :-1] != px)).sum() >= 16
+    return sum(on[w & 0x7ff] for w in res[1][:rows * 32]) / (rows * 32)
+def bg_lines(cells, rows, src):
+    import colorconv as cc
+    ix = {c: i for i, c in enumerate(src)}
+    img = np.full((rows * 8, 256), len(src))
+    for (tx, ty), cols in cells.items():
+        if ty < rows: img[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8] = [[len(src) if c is None else ix[c] for c in r] for r in cols]
+    return cc.line_pairs(img, [snes_color(c) for c in src] + [(0, 0, 0)])[:-1, :-1]
+def convert_bg_(cells, rows, dither, flow=None, backdrop=None, edge=False, ramp=False, contrast=False, dl=None, tint=False):
     if dither is True: dither = BBG_DITHER
     cnt, adj = Counter(), Counter()
     for (tx, ty), cols in cells.items():
@@ -776,15 +832,16 @@ def convert_bg_(cells, rows, dither, flow=None, backdrop=None, edge=False, ramp=
                         if n is not None and n != c: adj[c, n] += 1
     src = sorted(cnt)
     a = [[adj[p, q] for q in src] for p in src]
-    tbl = dict(zip(src, md_pal(src, [cnt[c] for c in src], a))) if src else {}
+    tbl = dict(zip(src, md_pal(src, [cnt[c] for c in src], a, bg_lines(cells, rows, src)))) if src else {}
     if edge and src:
         cap = BBG_CAP - (4 if flow else 0)
         tbl0 = dict(zip(src, md_pal(src, [cnt[c] for c in src], [[0] * len(src)] * len(src))))
         if len(set(tbl0.values())) > cap: return None
         tbl = edge_pal(cnt, adj, (tbl, tbl0), cap)
     if ramp and src and not flow: tbl = ramp_pal(cnt, adj, tbl, BBG_CAP)
+    if tint: tbl = tint_steps(cnt, adj, tbl)
     pairs = dither_pairs([(c, snes_color(c), cnt[c], tbl[c]) for c in sorted(src, key=lambda c: -cnt[c])],
-                         *(() if flow else dither)) if dither else {}
+                         *(() if flow else dither), dl=dl) if dither else {}
     if contrast: pairs.update(contrast_steps(cnt, adj, tbl, pairs))
     refs = {}
     for (tx, ty), cols in cells.items():
@@ -933,6 +990,65 @@ def attack_gfx(c, h, name, g, bpp):
     h.append('extern const u8 %s_px[%d];      /* %d %d */'
              % (name, len(out), bpp, tsz))
     vprint('%s: %d tiles, planar %d -> packed pixel pairs %d bytes' % (name, n, len(g), len(out)))
+FX_DL, FX_GAIN, FX_MIN, FX_NEW, FX_KEEP = 30, 0.7, 5.0, 0.85, 0.95
+FX_OLD = {56, 83, 198, 81, 62, 106, 152, 153, 154}
+FX_ONE = {55: 0x8EE, 202: 0x60E}
+def effect_light(p, snes, nv, wt, cols, maps, pins, diths):
+    import itertools, colorconv as cc
+    if p in FX_OLD: return
+    show = lambda w: np.array(cc.show(((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7)), float)
+    err = lambda a, b: float(cc.cie94_sq(a, b)) ** .5
+    light = lambda w: float(cc.cielab(show(w))[0]) * 100
+    rgb, gen = [np.array(cc.snes_rgb(x), float) for x in snes], md_pal(snes[1:])
+    BW = {4: 0x000, 5: 0xEEE}
+    for var, top in ((0, nv), (1, nv), (2, 4)):
+        shown = [v for v in range(1, top) if var != 1 or any(((snes[v] >> (5 * ch)) & 31) >= 20 for ch in range(3))]
+        if not shown: continue
+        w = {v: max(wt[v], 1e-3) for v in shown}
+        tot = sum(w.values())
+        words = set(gen) | set(cols[var * 6:var * 6 + 6]) | (set(BW.values()) if var == 0 else set())
+        one = {(v, q): err(rgb[v], show(q)) for v in shown for q in words}
+        mix = {(v, frozenset(ab)): err(rgb[v], (show(ab[0]) + show(ab[1])) / 2) for ab in itertools.combinations(sorted(words), 2)
+               if abs(light(ab[0]) - light(ab[1])) <= FX_DL and err(show(ab[0]), show(ab[1])) <= FX_DL * 1.5 for v in shown}
+        for k in (1, 2, 3):
+            at, mi = var * 6 + k * (k - 1) // 2, var * 3 + k - 1
+            def fit(cl):
+                T = list(enumerate(cl)) + (list(BW.items()) if var == 0 else [])
+                e, got = 0, {}
+                for v in shown:
+                    b1, t1 = min((one[v, q], t) for t, q in T)
+                    best = (b1, t1, None)
+                    if b1 > FX_MIN:
+                        for (ta, a), (tb, b) in itertools.combinations(T, 2):
+                            m = mix.get((v, frozenset((a, b))), 1e9) if a != b else 1e9
+                            if m < FX_GAIN * b1 and m < best[0]: best = (m, ta, tb)
+                    e += w[v] * best[0]; got[v] = best[1:]
+                return e / tot, got
+            old = cols[at:at + k]
+            e0 = 0
+            for v in shown:
+                q = (pins[k - 1] >> (2 * v)) & 3 if var == 0 else 0
+                a, d = show((0x000, 0xEEE)[q - 1] if q else old[min((maps[mi] >> (2 * v)) & 3, k - 1)]), (diths[mi] >> (3 * v)) & 7
+                if d and d <= 5 and var != 1: a = (a + show(BW[d] if d > 3 else old[d - 1])) / 2
+                e0 += w[v] * err(rgb[v], a) / tot
+            (e1, got), cl = fit(old), old
+            lim = e1 * FX_NEW
+            for sub in itertools.combinations(shown, min(k, len(shown))):
+                c2 = [gen[m - 1] for m in sub]
+                c2 += [c2[-1]] * (k - len(c2))
+                e2, g2_ = fit(c2)
+                if e2 < lim and e2 < e1: e1, got, cl = e2, g2_, c2
+            if e1 >= e0 * FX_KEEP: continue
+            mp, pm, dm = 0, 0, diths[mi] if var == 1 else 0
+            for v in range(8):
+                if v not in got: mp |= 3 << (2 * v); continue
+                a, b = got[v]
+                if b is not None and a >= 4: a, b = b, a
+                mp |= (a if a < 4 else min(range(k), key=lambda j: err(rgb[v], show(cl[j])))) << (2 * v)
+                if a >= 4: pm |= (a - 3) << (2 * v)
+                if b is not None: dm = dm & ~(7 << (3 * v)) | (b if b >= 4 else b + 1) << (3 * v)
+            cols[at:at + k], maps[mi], diths[mi] = cl, mp, dm
+            if var == 0: pins[k - 1] = pm
 def effect_pal_tables(c, h, rom, t2, g2, t3, g3):
     import itertools, colorconv as cc
     fptr = struct.unpack('<%dH' % ((0xD50000 - 0xD4DF3C) // 2), rom.at(0xD4DF3C, 0xD50000 - 0xD4DF3C))
@@ -1067,12 +1183,23 @@ def effect_pal_tables(c, h, rom, t2, g2, t3, g3):
                     if bb: dm |= bb[1] << (3 * v); nd[var] += 1
                 diths.append(dm)
                 cols += cl; maps.append(mp)
+        effect_light(p, snes, nv, wt, cols, maps, pins, diths)
+        if p in FX_ONE: cols[0] = cols[6] = cols[12] = FX_ONE[p]
         if snes[2:] == list(struct.unpack('<6H', pals[56 * 16 + 4:56 * 16 + 16])):
             Y, O, R, X = 0, 1, 2, 3
             cols[3:6] = [0xAEE, 0x08E, 0x02A]
             maps[2] = sum(j << (2 * v) for v, j in enumerate((X, Y, Y, O, O, R, R, X)))
             diths[2] = 2 << 6 | 3 << 12 | 6 << 18
             pins[2] &= 0x000c
+        if p == 81:
+            Y, O, R, X = 0, 1, 2, 3
+            cols[3:6] = [0xAEE, 0x0CE, 0x06C]
+            maps[2] = sum(j << (2 * v) for v, j in enumerate((X, Y, Y, O, O, R, R, X)))
+            diths[2] = 3 << 12 | 6 << 18
+            pins[2] = 0
+            cols[9:12] = cols[3:6]
+            maps[5] = sum(j << (2 * v) for v, j in enumerate((X, Y, Y, O, O, R, X, X)))
+            diths[5] = 3 << 12 | 3 << 18 | 3 << 21
         gen_all.append(cols); map_all.append(maps); pin_all.append(pins); dith_all.append(diths)
     for s, p, hh in dims:
         sn, cols, maps, diths = p_snes(p), list(gen_all[p]), list(map_all[p]), list(dith_all[p])
@@ -1191,16 +1318,38 @@ def bolt_bake(c, h, rom, t2, g2):
     for k, v in BOLT.items(): h.append('#define BOLT_%s %d' % (k, v))
     h.append('#define BOLT_M 0x%08X' % (BOLT_M[0] << 24 | BOLT_M[1] << 16 | BOLT_M[2] << 8 | BOLT_M[3]))
     vprint('bolt baked: %d blocks (%d bytes)' % (len(blocks), len(blocks) * 128 + 512))
-PAGE7 = re.compile(r'^(static )?const (u8|u16) (\*const )?(mon_ix|mon_pal|mon_tiles|bbg_tb\d+|bbg_tiles|bbg_map|'
-                   r'bbg_pal)_\d+\[|^const u16 btl_tiles[23]\[|^const (u16|u32) btl_(effpal|effdith|frame_ptrs)\[|'
-                   r'^const u8 btl_gfx[23]_px\[|^(static )?const u8 btl_lz(_dict)?\[|^static const (u8|u16|EsperPiece) esper_(pc|pal|wt)_\w+\[')
+def pearl_tables(tab):
+    rows, v, x, step, left = [], 0, 0, 1, tab[0]
+    for l in range(152):
+        if l == 75:
+            v, step, left = v - 1, -1, tab[x]
+        elif not left:
+            v, x = v - 1, x + step
+            left = tab[max(x, 0)]
+        rows.append(((l + v) & 7) * 4)
+        v, left = v - 1, left - 1
+    half, d, w, y = [], 0x4c, 0x4c, 0
+    while w >= y:
+        half.append(w)
+        d -= 2 * y - 1
+        y += 1
+        if d < 0:
+            w -= 1
+            d += 2 * w
+    half += [k - 1 for k in range(len(half) - 1, 0, -1) if half[k] != half[k - 1]]
+    edge = [0x80 - half[min(75 - l if l < 76 else l - 76, 75)] for l in range(152)]
+    return rows, [-e & 7 for e in edge]
+PAGE7 = re.compile(r'^(static )?const (u8|u16) (\*const )?(mon_ix|mon_pal|mon_tiles)_\d+\[|^const u16 btl_tiles[23]\[|^const (u16|u32) btl_(effpal|effdith|frame_ptrs)\[|'
+                   r'^const u8 btl_gfx[23]_px\[|^const u8 btl_bank_d[01]\[|^(static )?const u8 btl_lz(_dict)?\[|^static const (u8|u16|EsperPiece) esper_(pc|pal|wt)_\w+\[')
+PAGE11 = re.compile(r'^(static )?const (u8|u16) (\*const )?(bbg_tb\d+|bbg_tiles|bbg_map|bbg_pal)_\d+\[')
 def page7(s):
-    if not PAGE7.match(s):
+    page = 7 if PAGE7.match(s) else 11 if PAGE11.match(s) else 0
+    if not page:
         return s
     a = '__attribute__((aligned(2)))'
     if a in s:
-        return s.replace(a, '__attribute__((aligned(2), section(".page7")))', 1)
-    return s.replace(' = {', ' __attribute__((section(".page7"))) = {', 1)
+        return s.replace(a, '__attribute__((aligned(2), section(".page%d")))' % page, 1)
+    return s.replace(' = {', ' __attribute__((section(".page%d"))) = {' % page, 1)
 def main():
     disasm, rom_path, out = sys.argv[1], sys.argv[2], sys.argv[3]
     preview = sys.argv[sys.argv.index('--preview') + 1] if '--preview' in sys.argv else None
@@ -1238,7 +1387,6 @@ def main():
             m = rom.at(BATTLE_MONSTERS + f * 15, 15)
             p = rom.at(BATTLE_PROP + f * 4, 4)
             forms[f] = (m, p, form_slots(m))
-
     world_forms, wsec = set(), {}
     for sx, sy in content.WORLD_SECTORS:
         sec = sy * 8 + sx
@@ -1566,6 +1714,11 @@ def main():
         msgs.append('amsg_%d' % k)
     c.append('const u8 *const attack_msg_tbl[%d] = { %s };' % (len(msgs), ', '.join(msgs)))
     h.append('extern const u8 *const attack_msg_tbl[%d];' % len(msgs))
+    pr, ph = pearl_tables(rom.at(0xC2D39F, 54))
+    c.append('const u8 btl_pearl_row[152] = {\n%s\n};' % words(pr, 32, '%d'))
+    c.append('const s16 btl_pearl_hs[152] = {\n%s\n};' % words(ph, 32, '%d'))
+    h.append('extern const u8 btl_pearl_row[152];')
+    h.append('extern const s16 btl_pearl_hs[152];')
     d0 = rom.at(0xD00000, 0xD000)
     assert max(struct.unpack('<32H', d0[0x9800:0x9840])) < len(d0)
     c.append('const u8 btl_bank_d0[0x%X] = {\n%s\n};' % (len(d0), words(list(d0), 32, '%d')))
@@ -1693,6 +1846,7 @@ def main():
         '{ %s }' % ', '.join('0x%04X' % w for w in md_pal16(struct.unpack('<16H', ep[i * 32:i * 32 + 32]))) for i in range(5)))
     h.append('extern const u16 btl_event_pal[5][16];')
     g3 = rom.at(0xD30000, 0x1CA00)
+
     attack_gfx(c, h, 'btl_gfx3', g3, 3)
     t2 = struct.unpack('<8192H', rom.at(0xD2C000, 0x4000))
     c.append('const u16 btl_tiles2[8192] = {\n%s\n};' % words(list(t2), 32, '%d'))

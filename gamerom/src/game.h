@@ -1,5 +1,8 @@
 #pragma once
 #include <genesis.h>
+#if __has_include("settings_gen.h")
+#include "settings_gen.h"
+#endif
 #define LOW_RAM __attribute__((section(".bss.low")))
 
 static inline u16 vcount(void)
@@ -86,12 +89,12 @@ static inline void vdp_unlock(u16 sr) { __asm__ volatile ("move.w %0,%%sr" :: "d
 #define PAL_getColors(...) VDP_SAFE(PAL_getColors(__VA_ARGS__))
 #define PAL_setColor(...) VDP_SAFE(PAL_setColor(__VA_ARGS__))
 #define PAL_setColors(i, p, n, tm) VDP_SAFE_TM(tm, PAL_setColors(i, p, n, tm))
-#define VDP_clearPlane(...) VDP_SAFE(VDP_clearPlane(__VA_ARGS__))
+#define VDP_clearPlane(...) VDP_SAFE(({ VDP_clearPlane(__VA_ARGS__); VDP_setAutoInc(2); }))
 #define VDP_clearText(...) VDP_SAFE(VDP_clearText(__VA_ARGS__))
 #define VDP_clearTileMapRect(...) VDP_SAFE(VDP_clearTileMapRect(__VA_ARGS__))
 #define VDP_drawText(...) VDP_SAFE(VDP_drawText(__VA_ARGS__))
 #define VDP_drawTextBG(...) VDP_SAFE(VDP_drawTextBG(__VA_ARGS__))
-#define VDP_fillTileData(...) VDP_SAFE(VDP_fillTileData(__VA_ARGS__))
+#define VDP_fillTileData(...) VDP_SAFE(({ VDP_fillTileData(__VA_ARGS__); VDP_setAutoInc(2); }))
 #define VDP_fillTileMapRect(...) VDP_SAFE(VDP_fillTileMapRect(__VA_ARGS__))
 #define VDP_fillTileMapRectInc(...) VDP_SAFE(VDP_fillTileMapRectInc(__VA_ARGS__))
 #define VDP_loadFont(...) VDP_SAFE(VDP_loadFont(__VA_ARGS__))
@@ -250,6 +253,8 @@ extern u8 known_dances;
 #define CFG_WAIT (cfg_battle & 0x08)
 typedef struct { u8 vigor, speed, stamina, mag, bat_pwr, hit, def, mdef, evade, mblock; } EquipStats;
 void update_equip(const Char *c, EquipStats *s);
+u16 char_max(const Char *c, bool mp);
+void char_clamp(Char *c);
 #define STATUS1_MAGITEK 0x08
 
 extern const AreaMap *cur;
@@ -314,6 +319,7 @@ void start_mosaic_at(u8 speed, u16 counter);
 bool poison_step(void);
 void field_update_mosaic(void);
 void mosaic_off(void);
+extern u16 map_nown;
 extern u16 map_tiles_end;
 void field_update_scroll(void);
 void field_present(void);
@@ -337,6 +343,7 @@ void obj_status_skin(u8 oi, u16 c6, u16 c7);
 void sprpal_conv(const u8 *lut, const u8 *src, u8 *dst, u16 tiles);
 void sprpal_conv_hf(const u8 *lutf, const u8 *src, u8 *dst, u16 tiles);
 void obj_status_recolour(u8 oi, const u16 *pal);
+void obj_tint_pal(u8 oi, u16 add, u16 *pal);
 void obj_status_vanish(u8 oi, bool on);
 void obj_status_sheet(u8 oi, u8 on);
 void pal_offset(u8 first, u8 n, u8 r, u8 g, u8 b, bool sub, u32 skip);
@@ -358,6 +365,7 @@ extern u8 event_bits[];
 extern u8 npc_bits[];
 extern u32 gil;
 extern u8 game_time[4];
+u8 atk_mp(u8 id);
 extern u32 steps_taken;
 extern void (*vint_hook)(void);
 void game_time_vint(void);
@@ -417,6 +425,8 @@ void sound_play_song_vol(u8 song, u8 flags, u8 vol);
 void sound_duck(bool on);
 bool sound_song_changes(u8 song);
 bool sound_song_at(u8 n);
+u8 sound_keep(void);
+void sound_put_back(void);
 void sound_stop_song(void);
 void sound_fade_song(u8 song, u8 dur);
 void sound_continue_song(void);
@@ -455,7 +465,9 @@ extern bool autosave_req;
 extern u8 autosave_song;
 bool autosave_map_ok(u16 map_id);
 void autosave_due(bool same, u8 next_song, u16 map_id);
+#ifndef AUTOSAVE_STEPS
 #define AUTOSAVE_STEPS 100
+#endif
 void gstate_check(void);
 s8 menu_load(void);
 extern bool restore_pending;

@@ -2,7 +2,6 @@
 #include "battle_data.h"
 #include "btlanim.h"
 #include "luts.h"
-u8 btl_anim_rate_max = 0xff;
 static SketchCells sketch_cells;
 static bool sketch_on, sketch_screen, sketch_map, sketch_quad;
 extern u16 sketch_draw(SketchCells *c);
@@ -307,13 +306,14 @@ static void char_pos(const Thread *t, u8 who, bool target, s16 *x, s16 *y)
     const BtlChar *c = &ST->chars[who & 3];
     s16 mt = magitek_mode() ? -12 : 0, sx, sy;
     btl_char_step(who & 3, &sx, &sy);
-    s16 cx = c->pos_x + c->off_x + c->anim_off_x + sx + 8, cy = c->pos_y + c->off_y + sy + 8, by = cy + 8;
+    s16 cx = c->pos_x + c->off_x + c->anim_off_x + sx + 8, cy = c->pos_y + c->off_y + sy + 8;
+    const s16 by = cy + (c->magitek ? 8 : 0);
     switch (t->align & 0xe0) {
     case 0x00: *x = cx; *y = by + 8 - t->fh * 8 + mt; break;
     case 0x40: *x = cx; *y = by + 8 - 16 + mt; break;
     case 0x80: case 0xc0: {
         s16 d = target ? (c->facing ? -24 : 24) : 0;
-        *x = clamp(cx + d, 0, 252); *y = by - (c->magitek ? 0 : 8) + mt; break;
+        *x = clamp(cx + d, 0, 252); *y = by + mt; break;
     }
     case 0xa0:
         if (target) { screen_pos(x, y); break; }
@@ -322,15 +322,15 @@ static void char_pos(const Thread *t, u8 who, bool target, s16 *x, s16 *y)
     default: *x = cx; *y = cy - (c->magitek ? 0 : 8) + mt; break;
     }
 }
-static u8 vec_angle(const Thread *t)
+static u8 vec_ang(s16 x1, s16 y1, s16 x2, s16 y2)
 {
-    s16 x1 = min(t->apx, 255), y1 = min(t->apy, 255), x2 = min(t->tpx, 255), y2 = min(t->tpy, 255);
     s16 ndx = x1 - x2, ndy = y1 - y2;
     u16 ax = abs(ndx), ay = abs(ndy);
     u8 a = btl_arctan[(ay & 0xf8) * 4 + (ax >> 3)];
     if (ndx < 0) return ndy < 0 ? a : (u8)-a;
     return ndy < 0 ? 0x80 - a : 0x80 + a;
 }
+static u8 vec_angle(const Thread *t) { return vec_ang(min(t->apx, 255), min(t->apy, 255), min(t->tpx, 255), min(t->tpy, 255)); }
 
 static void vec_set(Thread *t, s16 x0, s16 y0, s16 x1, s16 y1)
 {
@@ -355,9 +355,9 @@ COLD_OS static __attribute__((noinline)) void vec_bottom(u8 who, s16 *x, s16 *y)
         *y = c->pos_y + c->off_y + dy + 16;
     }
 }
-static void vec_step(Thread *t, BtlChar *c, u8 speed, bool back)
+static void vec_step(Thread *t, s16 *px, s16 *py, u8 speed, bool back)
 {
-    s16 x = c->off_x, y = c->off_y;
+    s16 x = *px, y = *py;
     s8 xd = back ? -t->vxd : t->vxd, yd = back ? -t->vyd : t->vyd;
     u16 err = t->verr;
     if (t->vdx >= t->vdy) {
@@ -368,16 +368,17 @@ static void vec_step(Thread *t, BtlChar *c, u8 speed, bool back)
         if (t->vdx) for (u16 k = 0; k < speed; k++) { err += t->vdx; if (err >= t->vdy) { err -= t->vdy; x += xd; } }
     }
     t->verr = err;
-    c->off_x = x; c->off_y = y;
+    *px = x; *py = y;
 }
-static void vec_jump(Thread *t, BtlChar *c, u8 height)
+static s16 vec_jump(Thread *t, u8 height)
 {
-    if (!t->vtotal) { c->jump = 0; return; }
+    if (!t->vtotal) return 0;
     u16 q = lut_recip[t->vtotal];
     u32 p = mulu_hw((u8)t->vleft, q);
     u8 ang = (((p >> 8) & 0xff) >> 1) + 0x80;
-    c->jump = muls_hw(btl_sine16[ang], height * 2) >> 16;
+    return muls_hw(btl_sine16[ang], height * 2) >> 16;
 }
+static s16 mvec_x, mvec_y;
 static BtlChar *attacker_char(const Thread *t) { return (t->attacker & 0x80) ? NULL : &ST->chars[t->attacker & 3]; }
 
 static void move_char(Thread *t, BtlChar *c, u8 b)
@@ -449,7 +450,7 @@ static void blue_tint(bool wide)
     }
     hud_bands_off();
     if (wide) return;
-    u8 k = blue_sub < 0 ? 15 : blue_sub < 16 ? 15 - blue_sub : 0, v = (k * (k + 1) + 16) >> 5;
+    u8 k = blue_sub < 0 ? 15 : blue_sub < 16 ? 15 - blue_sub : 0, v = ((u16)mulu_hw(k, k + 1) + 16) >> 5;
     if (v == ST->blue) return;
     ST->blue = v;
     pal_mod(0, 0xb0, 0x20 | v);
@@ -636,9 +637,13 @@ static void aura_colours(void)
 }
 #if BTL_PLANE_FX
 static u8 pb_li;
+static u8 pb_strip;
 static bool pb_fadd;
 #define PB_LI pb_li
+static bool pb_pearl;
+#define PB_PEARL_ON pb_pearl = TRUE
 #else
+#define PB_PEARL_ON
 #define PB_LI 0
 #endif
 #if BTL_PLANE_FX
@@ -695,6 +700,8 @@ WARM_O2 static void lay_fade(u8 li, bool add)
         } else if (raw != 0xffff) out = col_adj(li, out);
         else if (li == 1 && ST->gnd1 && (ST->see_through & 2) && dq[0])
             for (u16 ch = 0; ch < 3; ch++) { u16 g = ST->gnd1 & (0x0e << (ch * 4)); if ((out & (0x0e << (ch * 4))) < g) out = (out & ~(0x0e << (ch * 4))) | g; }
+        else if (!add && li == 1 && ST->ground_lay == 2 && !ST->esp)
+            for (u16 ch = 0; ch < 3; ch++) { u16 m = 0x0e << (ch * 4), g = ST->ground & m; if ((out & m) < g) out = (out & ~m) | g; }
         u8 sl = ST->pick_slot[k];
         if (pal_cur[EFF_CRAM(sl)] != out) { pal_cur[EFF_CRAM(sl)] = out; pal_load(EFF_CRAM(sl), 1); }
     }
@@ -859,6 +866,26 @@ static void vec_calc(Thread *t)
     t->vmag = btl_hypot[(ay & 0xf8) * 4 + (ax >> 3)];
     t->vpos = 0;
 }
+static u8 steer_max, steer_n;
+static COLD_OS __attribute__((noinline)) bool steer(Thread *t, s16 *x, s16 *y, u8 speed, u8 mask)
+{
+    s16 x1 = clamp(*x, 0, 255), y1 = clamp(*y, 0, 255), x2 = min(t->tpx, 255), y2 = min(t->tpy, 255);
+    s8 d = vec_ang(x1, y1, x2, y2) - t->vang;
+    u8 k = min((u8)abs(d), steer_max);
+    if (steer_max < 0x10 && !(++steer_n & mask)) steer_max++;
+    t->vang += d < 0 ? -k : k;
+    if (btl_hypot[(abs(y1 - y2) & 0xf8) * 4 + (abs(x1 - x2) >> 3)] < speed + 4) return FALSE;
+    *x += sine_mul(t->vang + 0x40, speed);
+    *y += sine_mul(t->vang, speed);
+    return TRUE;
+}
+static s16 target_half(const Thread *t)
+{
+    if (!(t->target & 0x80)) return 12;
+    s16 cx, cy, top, bot; u8 w;
+    btl_mon_box((t->target & 0x0f) - 4, &cx, &cy, &top, &bot, &w);
+    return (bot - top) >> 1;
+}
 static void pal_pick(void);
 static void magicite_pick(void);
 static bool spr_idle; static u16 reflect_mask, wpn_script; static u8 blk_type;
@@ -876,15 +903,33 @@ static __attribute__((noinline, optimize("Os"))) void layer_pal(AnimLayer *L, u8
     L->palid = pal < 240 ? pal : 0;
 }
 
+static __attribute__((noinline, optimize("Os"))) void target_pal(u8 target)
+{
+    const u16 *s = ST->lay[0].snes;
+    u8 map[8] __attribute__((aligned(4)));
+    for (u16 v = 0; v < 8; v++) {
+        u16 c = pal_from_555(s[v]), bd = 0xffff;
+        for (u16 k = 1; k < 16 && (target & 0x80); k++) {
+            u16 p = pal_cur[PAL1 * 16 + k], d = 0;
+            for (u16 ch = 1; ch < 12; ch += 4) {
+                s16 e = ((c >> ch) & 7) - ((p >> ch) & 7);
+                u16 q = mulu_hw(e < 0 ? -e : e, e < 0 ? -e : e);
+                d += ch == 5 ? q << 2 : ch == 1 ? q << 1 : q;
+            }
+            if (d < bd) { bd = d; map[v] = k; }
+        }
+    }
+    btl_target_pal(target, map, s);
+}
 bool btl_no_run;
 static s16 pick_of(u8 sl)
 {
     for (u16 k = 0; k < ST->npick; k++) if (ST->pick_slot[k] == sl) return k;
     return -1;
 }
-
 #if BTL_PLANE_FX
 static u8 pf_li, pf_on;
+static u8 disc_tint;
 static u8 pf_add;
 #endif
 static void cycle_pal(bool right, u8 range, u8 b)
@@ -951,7 +996,8 @@ static void cycle_pal(bool right, u8 range, u8 b)
         u16 stolen = 0;
         for (u16 pk = 0; pk < ST->npick; pk++) if (!(busy >> pk & 1)) take[nt++] = pk;
         for (s16 pk = ST->npick - 1; pk >= 0 && nt < n; pk--)
-            if ((busy & ~self) >> pk & 1) { take[nt++] = pk; stolen |= 1 << pk; }
+            if (((busy & ~self) >> pk & 1) && !(disc_tint && pick_own(pk, 0))) { take[nt++] = pk; stolen |= 1 << pk; }
+        if (!nt && disc_tint) return;
         if (nt) {
             u8 m[16] __attribute__((aligned(4)));
             memcpy(m, L->m, 16);
@@ -1020,13 +1066,16 @@ static u16 frame_end(u16 fi)
 }
 
 static void oval_begin(void);
+static u16 circle_cost;
+void btl_member_tint(u8 slot, u16 add);
 static void circle_init(u8 shape)
 {
+    disc_tint = 0;
     ST->cshape = shape;
+    circle_cost = 0;
     ST->crows = 0;
     ST->udirty = FALSE;
 }
-
 u8 *triangle_spans;
 static u8 triangle_state[4], triangle_mode;
 extern void triangle_build(u8 *spans, const u8 *state, u16 mode);
@@ -1051,7 +1100,8 @@ static void circle_pace(u8 r)
 {
     if (!PF_PACE) return;
     u16 c;
-    if (ST->cshape == 1 && (ST->win & 2)) c = r <= 12 ? 256 : r < 28 ? 256 + (r - 12) * 16 : r <= 116 ? 512 : r < 127 ? 512 + (r - 116) * 8 : 410;
+    if (circle_cost) c = circle_cost;
+    else if (ST->cshape == 1 && (ST->win & 2)) c = r <= 12 ? 256 : r < 28 ? 256 + (r - 12) * 16 : r <= 116 ? 512 : r < 127 ? 512 + (r - 116) * 8 : 410;
     else if (ST->cshape == 1 && (ST->win & 4)) c = r < 20 ? 384 : 512;
     else if (ST->cshape == 3 && (ST->win & 4)) c = 512;
     else if (ST->cshape == 0 && (ST->win & 4) && ST->bg1_away) c = 512;
@@ -1078,19 +1128,12 @@ static void circle_update(void)
     circle_pace(ST->csize & 0x7f);
 }
 static void grid_build(u16 k, u16 fi);
-static __attribute__((noinline, optimize("Os"))) void blob_spans(const u8 *hw, u8 m)
+u16 circle_oct(u8 *hw, u16 r);
+void blob_rows(u8 *spans, const u8 *hw, const s8 *wave, s16 row, u16 m, u16 ux, u16 ph);
+static void blob_spans(const u8 *hw, u8 m)
 {
     s16 row = 128 - ST->cmid;
-    u8 ph = ST->uang + 4 + row * 4;
-    for (u16 k = 0; k < 112; k++, row += 2, ph += 8) {
-        s16 j = row >= 128 ? row - 128 : 127 - row;
-        u8 l = 255, r = 0;
-        if (row >= 0 && row < 256 && j < m) {
-            s16 c = ST->ux + sine8(ph, 0x20), a = c - hw[j], b = c + hw[j];
-            if (b > 0 && a < 255) { l = max(a, 0); r = min(b, 255); }
-        }
-        triangle_spans[k] = l; triangle_spans[112 + k] = r;
-    }
+    blob_rows(triangle_spans, hw, title_wave, row, m, ST->ux, (u8)(ST->uang + 4 + row * 4));
 }
 static void circle_build(void)
 {
@@ -1111,15 +1154,8 @@ static void circle_build(void)
     u8 r = ST->usize & 0x7f;
     u8 bhw[132];
     u8 *hw = ST->cshape == 2 ? bhw : ST->cw, *cen = ST->cc;
-    u8 n = 0, x = r, y = 0, e = r, last = 0xff;
-    while (x >= y) {
-        hw[n++] = x;
-        u8 d = y * 2 - 1;
-        y++;
-        e -= d;
-        if (e >= last) { x--; e += x * 2; }
-        last = e;
-    }
+    u16 nm = circle_oct(hw, r);
+    u8 n = nm >> 8, m = nm;
     u8 lx = ST->ux;
     if (ST->cshape == 1) {
         u8 v = ST->uvsize & 0x7f, amp = ST->cspeed;
@@ -1138,17 +1174,16 @@ static void circle_build(void)
         else
 #endif
         for (u16 k = 0; k < n; k++) { ph += 4; cen[k] = lx = ST->ux + sine8(ph, amp); }
-    } else if (ST->cshape != 2) memset(cen, lx, n);
-    u8 m = n, h = hw[n - 1] - 1;
-    for (u16 k = n - 1; k > 0 && m < 128; k--, h--) {
-        if (hw[k] == hw[k - 1]) continue;
-        hw[m] = h;
-        if (ST->cshape != 2) cen[m] = lx;
-        m++;
-    }
+    } else if (ST->cshape != 2) memset(cen, lx, m);
+    if (ST->cshape == 1) memset(cen + n, lx, m - n);
     if (ST->cshape == 6) {
         u8 o = 0;
         for (u16 k = 0; k < m; k += 2) { hw[o] = hw[k]; cen[o++] = cen[k]; }
+        m = o;
+    }
+    if (ST->cshape == 4) {
+        u8 o = min(m * 2, 128);
+        for (s16 k = o - 1; k >= 0; k--) { hw[k] = hw[k >> 1]; cen[k] = cen[k >> 1]; }
         m = o;
     }
     ST->crows = m;
@@ -1157,6 +1192,13 @@ static void circle_build(void)
 static bool circle_mirror(const Thread *t)
 {
     return ((t->attacker & 0x80) ? btl_mon_facing((t->attacker & 0x0f) - 4) : ST->chars[t->attacker & 3].facing) & 1;
+}
+static COLD_OS void attacker_tint(const Thread *t)
+{
+    bool on = (ST->csize & 0x7f) >= 12;
+    if (on == (disc_tint == 2)) return;
+    disc_tint = on ? 2 : 1;
+    if (on) btl_member_tint(t->attacker & 3, ST->lay[1].snes[7]); else btl_target_pal(t->attacker & 3, NULL, NULL);
 }
 static void circle_move(s8 dx, s8 dy, s8 ds, bool size)
 {
@@ -1266,10 +1308,65 @@ static void thread_run(Thread *t)
                 t->wave += S(t->pc++);
                 break;
             case 0x32: t->pc = S16(t->pc + (t->flip ? 2 : 0)); break;
-            case 0x17: case 0x69: case 0x3b: case 0x3c: break;
+            case 0x69: disc_tint = !(t->attacker & 0x80); break;
+            case 0x17: break;
+            case 0x3b: target_pal(t->target); break;
+            case 0x3c: btl_target_pal(t->target, NULL, NULL); break;
             case 0x4e: t->frame_off = 0; break;
+            case 0x00:
+                if (c) { t->tpx = c->pos_x + c->anim_off_x; t->tpy = c->pos_y; }
+                break;
+            case 0x0f:
+                steer_max = 8; steer_n = 0;
+                t->vang = (t->flip ? 0xfc : 0x7c) + (gfx_rand() & 7);
+                break;
+            case 0x3d: {
+                s16 x, y;
+                vec_bottom(t->target, &x, &y);
+                t->tpx = clamp(x + (t->flip ? -0x18 : 0x18), 0, 255);
+                t->tpy = y - 8;
+                if (c) t->vang = vec_ang(clamp(c->pos_x + c->off_x + c->anim_off_x, 0, 255), clamp(c->pos_y + c->off_y, 0, 255), t->tpx, min(t->tpy, 255)) + 0x28;
+                steer_max = 4; steer_n = 0;
+                break;
+            }
+            case 0x3f: {
+                s16 px = ST->th[BG1_THREAD].px;
+                u8 at8 = (u8)(px - (btl_battle_type() == 2 ? 0 : 8)) >> 3;
+                if ((px & 0x100) || (at8 != (u8)t->apx >> 3 && at8 != (u8)-t->apx >> 3)) t->pc -= 3;
+                break;
+            }
+            case 0x4a: memset(ST->step_fwd, 0, sizeof(ST->step_fwd)); break;
+            case 0x65:
+                if (!(game_frame & 7)) {
+                    static const u8 rb[8] = { 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc1, 0xc3 };
+                    layer_pal(&ST->lay[0], rb[gfx_rand() & 7]);
+                    pal_pick();
+                }
+                break;
+            case 0x66: t->ox = t->oy = 0; break;
+            case 0x6a: t->py += target_half(t) - t->fh * 8; break;
+            case 0x6b: t->py += t->fh * 8 - target_half(t); break;
+            case 0x7c: {
+                u8 w = t->attacker; t->attacker = t->target; t->target = w;
+                s16 v = t->apx; t->apx = t->tpx; t->tpx = v;
+                v = t->apy; t->apy = t->tpy; t->tpy = v;
+                break;
+            }
+            case 0x43: case 0x4b: case 0x51: case 0x59: t->pc++; break;
+#if BTL_PLANE_FX
+            case 0x55:
+                if (S(t->pc++)) pb_strip++; else pb_strip = 1;
+                ST->bg_dirty = ST->bg_d1 = TRUE;
+                break;
+#endif
+            case 0x1e: t->py = ((t->py - 1) & ~7) + (t->py & 7) + 1; break;
+            case 0x23: t->py++; break;
+            case 0x20: PB_PEARL_ON; break;
+            case 0x1f: case 0x22: case 0x38: case 0x53: case 0x54: case 0x56:
+            case 0x5a: case 0x5b: case 0x5c: case 0x64: break;
+            case 0x0e: mvec_x = mvec_y = 0; break;
             case 0x0c: {
-                const Thread *f = &ST->th[(u16)(t - ST->th) & ~7];
+                const Thread *f = &ST->th[thread_no(t) & ~7];
                 t->px = f->px; t->py = f->py; t->ox = f->ox; t->oy = f->oy;
                 break;
             }
@@ -1349,7 +1446,10 @@ static void thread_run(Thread *t)
                 t->pc++;
                 break;
             case 0x7f: for (u16 m = 0; m < 6; m++) btl_mon_vis(m, FALSE); break;
-            case 0x82: btl_mon_shift((s8)S(t->pc++)); break;
+            case 0x82:
+                btl_mon_shift((s8)S(t->pc++));
+                if (btl_boss_step && t->rate == 2 && ++btl_boss_step > 3) { btl_boss_step = 1; t->counter = 1; }
+                break;
             case 0x80: {
                 u8 b = S(t->pc);
                 u8 *rgb = ST->pal_rgb[1];
@@ -1644,11 +1744,17 @@ static void thread_run(Thread *t)
             }
             break;
         }
-        case 0x84: { u8 r = S(t->pc++); t->rate = r < btl_anim_rate_max ? r : btl_anim_rate_max; break; }
+        case 0x84: t->rate = S(t->pc++); break;
         case 0x86: case 0x87: {
             u8 b = S(t->pc++);
             BtlChar *k = op == 0x86 ? c : (t->target & 0x80) ? NULL : &ST->chars[t->target & 3];
             if (k) move_char(t, k, b);
+            else if (op == 0x86) {
+                static const s8 ax[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, ay[8] = { 1, 1, 1, 0, 0, -1, -1, -1 };
+                s16 n = (b & 0x1f) + 1;
+                btl_mon_jump((t->attacker & 0x0f) - 4, ax[b >> 5] < 0 ? (t->flip ? n : -n) : ax[b >> 5] ? (t->flip ? -n : n) : 0,
+                             ay[b >> 5] < 0 ? -n : ay[b >> 5] ? n : 0, TRUE);
+            }
             else if (op == 0x87) {
                 static const s8 mx[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, my[8] = { 1, 1, 1, 0, 0, -1, -1, -1 };
                 u8 mi = (t->target & 0x0f) - 4;
@@ -1846,11 +1952,44 @@ static void thread_run(Thread *t)
             else if ((b & 0x80) && (who & 0x80)) btl_mon_vis((who & 0x0f) - 4, b & 1);
             break;
         }
+        case 0xbe: t->pc++; break;
+        case 0xc5: t->pc = S16(t->pc + (btl_swd_pass & 3) * 2); break;
+        case 0xc6: {
+            u8 speed = S(t->pc), back = S(t->pc + 1);
+            s16 x0 = 0, y0 = 0, x, y;
+            if (c) { x0 = c->pos_x + c->off_x + c->anim_off_x; y0 = c->pos_y + c->off_y; }
+            x = x0; y = y0;
+            if (!c || !steer(t, &x, &y, speed, 3)) { t->pc += 2; break; }
+            c->off_x += x - x0; c->off_y += y - y0;
+            if (x < 0x10 || x >= 0xf0 || y < 0x10 || y >= 0xf0) steer_max = 0xff;
+            t->pc = t->pc + 1 - back;
+            break;
+        }
+        case 0xed: {
+            u8 speed = S(t->pc), back = S(t->pc + 1);
+            if (steer(t, &t->px, &t->py, speed, 7)) t->pc = t->pc + 1 - back; else t->pc += 2;
+            break;
+        }
+        case 0xe2: case 0xe3: {
+            u8 speed = S(t->pc), back = S(t->pc + 1), mi = (t->attacker & 0x0f) - 4;
+            vec_step(t, &mvec_x, &mvec_y, speed, op == 0xe3);
+            t->vleft -= speed;
+            if (t->vleft < 0) {
+                t->vleft = t->vtotal;
+                if (op == 0xe3) mvec_x = mvec_y = 0;
+                btl_mon_jump(mi, mvec_x, mvec_y, FALSE);
+                t->pc += 2;
+            } else {
+                btl_mon_jump(mi, mvec_x, mvec_y + vec_jump(t, 0x20), FALSE);
+                t->pc = t->pc + 1 - back;
+            }
+            break;
+        }
         case 0xe5: case 0xe6: {
             u8 speed = S(t->pc), back = S(t->pc + 1), height = S(t->pc + 2);
             if (c) {
-                vec_step(t, c, speed, op == 0xe6);
-                vec_jump(t, c, height);
+                vec_step(t, &c->off_x, &c->off_y, speed, op == 0xe6);
+                c->jump = vec_jump(t, height);
                 if (!vec_own) { t->ox = c->off_x; t->oy = c->off_y + c->jump; }
             }
             t->vleft -= speed;
@@ -1984,7 +2123,7 @@ static void thread_run(Thread *t)
             triangle_state[0] += t->flip ? -S(t->pc) : S(t->pc);
             triangle_state[1] += S(t->pc + 1); triangle_state[2] += S(t->pc + 2);
             triangle_state[3] += S(t->pc + 3); t->pc += 4; break;
-        case 0xa7: circle_update(); break;
+        case 0xa7: circle_update(); if (disc_tint) attacker_tint(t); break;
         case 0xa8: ST->cx = t->apx; ST->cy = t->apy; break;
         case 0xc3: ST->cx = t->tpx; ST->cy = t->tpy; break;
         case 0xd3:
@@ -2588,7 +2727,7 @@ WARM_O2 static void layer_map(u8 li)
     AnimLayer *L = &ST->lay[li];
     u8 m[16] __attribute__((aligned(4)));
     memset(m, 0, sizeof(m));
-    if (li == 1 && ST->streak) { if (L->pk) m[9] = m[10] = ST->pick_slot[L->pbase]; }
+    if (li == 1 && ST->streak) { if (L->pk) m[11] = ST->pick_slot[L->pbase]; }
     else if (L->pk && L->exact) {
         for (u16 v = 1; v < (L->bpp2 ? 4 : 8); v++)
             if (col_shown(li, L->snes[v])) m[8 + v] = ST->pick_slot[L->pbase + v - 1];
@@ -2722,7 +2861,7 @@ WARM_O2 static __attribute__((noinline)) void pal_pick(void)
 {
     if (ST->ground_lay == 1) { tek_pick(); return; }
     static const u8 quota[4][3] = { { 0, 0, 0 }, { 3, 0, 0 }, { 2, 1, 0 }, { 1, 1, 1 } };
-    u8 gp[3], gv[3], gl[3], ng = 0;
+    u8 gp[3], gv[3], gl[3], lv[3], ng = 0;
     s8 grp[3] = { -1, -1, -1 };
     for (s16 li = 2; li >= 0; li--) {
         AnimLayer *L = &ST->lay[li];
@@ -2738,7 +2877,12 @@ WARM_O2 static __attribute__((noinline)) void pal_pick(void)
         if (hidden == ((L->bpp2 ? 0x0e : 0xfe)) && !(li == 1 && ST->streak)) continue;
         u8 var = hidden && hidden == dim ? 1 : L->bpp2 ? 2 : 0;
         s16 g = -1;
-        for (u16 j = 0; j < ng; j++) if (gp[j] == L->palid && gv[j] == var) g = j;
+        lv[li] = var;
+        for (u16 j = 0; j < ng; j++) {
+            if (gp[j] != L->palid) continue;
+            const u16 *c0 = &btl_effpal[L->palid][gv[j]][3], *c1 = &btl_effpal[L->palid][var][3];
+            if (gv[j] == var || (!EFF_FREE && c0[0] == c1[0] && c0[1] == c1[1] && c0[2] == c1[2])) g = j;
+        }
         if (g < 0) { g = ng++; gp[g] = L->palid; gv[g] = var; gl[g] = li; }
         grp[li] = g;
     }
@@ -2768,7 +2912,7 @@ WARM_O2 static __attribute__((noinline)) void pal_pick(void)
         const u16 *cl = &btl_effpal[gp[g]][gv[g]][k == 1 ? 0 : k == 2 ? 1 : 3];
         for (u16 j = 0; j < k; j++) ST->cols[EFF_FIX + base + j] = col_adj(gl[g], cl[j]);
         for (u16 li = 0; li < 3; li++)
-            if (grp[li] == (s8)g) { ST->lay[li].pk = k; ST->lay[li].pbase = base; ST->lay[li].pvar = gv[g]; }
+            if (grp[li] == (s8)g) { ST->lay[li].pk = k; ST->lay[li].pbase = base; ST->lay[li].pvar = k == 3 ? lv[li] : gv[g]; }
         base += k;
     }
     for (u16 k = base; k < ST->npick; k++) ST->cols[EFF_FIX + k] = 0;
@@ -3219,7 +3363,7 @@ static void cell_find2(u8 li, u8 id, u16 *fi, u16 *bi)
         } else ST->cell[i].id = 0xff;
     }
 }
-static const u32 cell_zero[128] __attribute__((section(".rodata"), aligned(2))) = { 0 };
+static const u32 cell_zero[128] __attribute__((section(".rodata"), aligned(512)))     = { 0 };
 static void cell_drop(u16 i)
 {
     u16 k = ST->cell[i].slot;
@@ -3567,6 +3711,7 @@ static bool pf_mir;
 #include "fx_path.h"
 #define PF_AUTO 3
 static u8 pf_path = PF_AUTO;
+static bool pf_yhold;
 static bool pf_nowrap;
 static bool pf_hr;
 static u32 pf_hsig = 0xffffffffUL;
@@ -3808,7 +3953,7 @@ static void pf_wave(u8 li)
 {
     u8 k = li == 1 ? 0 : 1, a = ST->lw_sa[k];
     pf_wt = NULL;
-    if (ST->lw_type[k] == (k ? 7 : 6) && a != 0xff && a) {
+    if (ST->lw_type[k] == (k ? 7 : 6) && a != 0xff && a && ST->cshape != 4) {
         pf_wt = bg_vwave_tab[a / 2 - 1 + ((ST->see_through & ~ST->see_dith) >> li & 1 ? 7 : 0)]; pf_wph = ST->lw_sp[k];
     }
 }
@@ -4284,7 +4429,7 @@ static __attribute__((noinline, optimize("no-unswitch-loops"))) u16 pf_wmap(cons
             p63 = ja > jb ? 0 : pf_p63;
             pf_wl[r] = n0; pf_wr[r] = n1;
             pf_wok |= bit;
-            if (!(st & PW_NOTOK) && r < PF_ROWS && wkeep >= 2) {
+            if (!(st & PW_NOTOK) && r < PF_ROWS) {
                 u16 *q = (u16 *)pf_ps[r];
                 const u16 *a = (const u16 *)wl, *b = (const u16 *)wr;
                 q[0] = a[0]; q[1] = a[1]; q[2] = a[2]; q[3] = a[3]; q[4] = b[0]; q[5] = b[1]; q[6] = b[2]; q[7] = b[3];
@@ -4723,7 +4868,7 @@ static u8 pf_pick(void)
     for (u16 w = 0; w < 3; w++) {
         u32 m = ST->act[w];
         for (const Thread *t = &ST->th[w * 32]; m; m >>= 1, t++) {
-            if (!(m & 1) || !t->active || !t->layer || bg_own[t->layer - 1] != t - ST->th) continue;
+            if (!(m & 1) || !t->active || !t->layer || bg_own[t->layer - 1] != thread_no(t)) continue;
             if (ST->esp && ST->esp_li == t->layer) continue;
             const AnimLayer *L = &ST->lay[t->layer];
             if (!L->on || L->blank || t->frame >= L->nframes) continue;
@@ -4753,6 +4898,7 @@ static bool pf_draw(const AnimLayer *L, typeof(((BtlAnimState *)0)->grid[0]) *G,
         if (DBG) dbg_pf[3]++;
         if (pf_fdm >= PF_FADE_SEE) see = TRUE;
     }
+    if ((ST->win >> li & 1) && pf_last.win && pf_last.li == li && pf_on == li && pf_last.fi == G->fi && (pf_yhold || !pf_due())) y0 = pf_last.y0;
     u8 c0, c1;
     bool bar = btl_bar_cols(&c0, &c1);
     u16 vs = (-y0) & 7;
@@ -4778,7 +4924,7 @@ static bool pf_draw(const AnimLayer *L, typeof(((BtlAnimState *)0)->grid[0]) *G,
     bool same = pf_last.tg == pf_tgen && pf_last.n == pf_n && pf_last.fi == G->fi && pf_last.rows == G->rows &&
                 pf_last.c == c && pf_last.flip == flip && pf_last.gen == btl_bar_gen && pf_last.bar == bar &&
                 pf_last.li == li && pf_last.win == win && !pf_pend && pf_on == li &&
-                (!win || (pf_last.cg == pf_cg && pf_last.xl == xl && pf_last.wk == wk));
+                (!win || (pf_last.cg == pf_cg && pf_last.xl == xl && pf_last.y0 == y0 && pf_last.wk == wk));
     if (same && !win && xl != pf_last.xl && !BG_WX(li)) {
         s16 a, b;
         pf_span(G, li, flip, &a, &b);
@@ -4787,7 +4933,7 @@ static bool pf_draw(const AnimLayer *L, typeof(((BtlAnimState *)0)->grid[0]) *G,
     u8 wkeep = win && pf_last.win && pf_last.tg == pf_tgen && pf_last.fi == G->fi && pf_last.rows == G->rows &&
                  pf_last.c == c && pf_last.flip == flip && pf_last.gen == btl_bar_gen && pf_last.bar == bar &&
                  pf_last.li == li && !pf_pend && pf_on == li && pf_last.ox == (xl >> 3);
-    if (wkeep && pf_last.xl == xl && pf_last.y0 == y0) wkeep = 2;
+    if (wkeep && pf_last.xl == xl) wkeep = 2;
     pf_pend = FALSE;
     s16 ox0 = pf_ox, hx0 = pf_hx; bool mir0 = pf_mir;
     if (!same || bar || win) pf_ox = xl >> 3;
@@ -4839,9 +4985,14 @@ static u32 pb_sig[21];
 static u16 pb_save[7];
 static u16 pb_gnd;
 static s16 pb_hx; static s8 pb_vs;
+static u8 pb_pv;
 static u16 pb_lfi; static s16 pb_lxl, pb_ly0; static u8 pb_lfl; static u32 pb_lsig;
 static const u8 pb_slot[8] = { 0, 3, 4, 5, 6, 7, 11, 12 };
-static const u16 pb_zero[33];
+static const u16 pb_zero[33] __attribute__((aligned(128)));
+static bool pb_stripd;
+#define PB_PEARL 64
+#define PB_PEARL_ROWS ((u32 *)BTL_CORE->wave_lines)
+void pearl_rows(u32 *out, const u32 rows[8], const u8 *tab, u16 vs4);
 static u8 pb_fk;
 #define PB_FADE 8
 static u8 pb_layer_bpp2(void) { return ST->lay[pb_li].bpp2; }
@@ -4880,7 +5031,7 @@ static __attribute__((noinline, optimize("Os"))) void pb_start(void)
     }
     pb_done[0] = pb_done[1] = 0; pb_max = 0; pb_kbase = 0xffff;
     memset(pb_sig, 0xff, sizeof(pb_sig));
-    pb_hx = -1; pb_vs = -1; pb_lfi = 0xffff;
+    pb_hx = -1; pb_vs = -1; pb_lfi = 0xffff; pb_pv = 0xff;
     btl_pb_on = 1;
 }
 static __attribute__((noinline, optimize("Os"))) void pb_colours(void)
@@ -4954,20 +5105,21 @@ static __attribute__((noinline, optimize("Os"))) void pb_tick(void)
 static __attribute__((noinline, optimize("Os"))) u16 pb_lit(const AnimLayer *L)
 {
     const u8 *rgb = pb_li == 1 ? ST->bg1_rgb : ST->bg3_rgb;
-    u16 lit = 0;
+    u16 lit = 0, full = 0;
     for (u16 ch = 0; ch < 3; ch++) {
         s16 d = rgb[ch] < 32 ? lut_q7[rgb[ch]] : 7;
         for (u16 v = 1, n = L->bpp2 ? 4 : 8; v < n; v++) {
             s16 x = (L->pal[v] >> (1 + ch * 4)) & 7;
+            if (x > (s16)full) full = x;
             x = pb_fadd ? min(x + d, 7) : max(x - d, 0);
             if (x > (s16)lit) lit = x;
         }
     }
-    return lit;
+    return lit && full <= PB_LIT ? PB_LIT : lit;
 }
 static __attribute__((noinline, optimize("Os"))) void pb_find(u16 id)
 {
-    pb_li = 0; pb_fadd = pb_vis = FALSE;
+    pb_li = 0; pb_fadd = pb_vis = pb_stripd = pb_pearl = FALSE; pb_strip = 0;
     pb_fade_end();
     for (u16 i = 0; i < FX_PLANEB_N; i++) if (fx_planeb[i] >> 2 == id) pb_li = fx_planeb[i] & 3;
 }
@@ -4983,9 +5135,10 @@ static __attribute__((noinline, optimize("Os"))) void pb_draw(AnimLayer *L, type
         if (pb_fade_due()) { pb_drawn = FALSE; return; }
         pb_start();
     }
-    if (L->base != pb_kbase || L->bpp2 != pb_kb2) { pb_kbase = L->base; pb_kb2 = L->bpp2; pb_done[0] = pb_done[1] = 0; }
+    if (L->base != pb_kbase || L->bpp2 != pb_kb2) { pb_stripd = FALSE; pb_kbase = L->base; pb_kb2 = L->bpp2; pb_done[0] = pb_done[1] = 0; }
     u32 miss[2] = { use[0] & ~pb_done[0], use[1] & ~pb_done[1] };
-    if (miss[0] | miss[1]) {
+    bool strip = pb_strip && !pb_stripd;
+    if (miss[0] | miss[1] | strip) {
         u8 sv[256] __attribute__((aligned(2)));
         memcpy(sv, L->pf, 128); memcpy(sv + 128, L->pfh, 128);
         for (u16 l = 0; l < 8; l++)
@@ -5008,15 +5161,54 @@ static __attribute__((noinline, optimize("Os"))) void pb_draw(AnimLayer *L, type
             if (DMA_getQueueSize() + 1 > DMA_QUEUE_SIZE_DEFAULT - 24 || DMA_getQueueTransferSize() + 128 + PF_MAP_ROOM > DMA_getMaxTransferSize()) break;
             u32 *d = (u32 *)(u + half++ * 128);
             compose_key(d, L, b, 2);
+            if (pb_pearl) memcpy(PB_PEARL_ROWS, d, 32);
             DMA_queueDma(DMA_VRAM, d, (PB_TILE + b * 4) * 32, 64, 2);
             pb_done[b >> 5] |= 1UL << (b & 31); miss[b >> 5] &= ~(1UL << (b & 31));
             if (b * 4 + 4 > pb_max) pb_max = b * 4 + 4;
         }
+        if (strip && !(miss[0] | miss[1]) && ST->composed + 6 <= COMPOSE_MAX && DMA_getQueueSize() + 1 <= DMA_QUEUE_SIZE_DEFAULT - 24
+            && DMA_getQueueTransferSize() + 1024 + PF_MAP_ROOM <= DMA_getMaxTransferSize()) {
+            u32 *o = (u32 *)btl_stage() + ST->composed * 64, *w = o + 256;
+            u16 lr = (4 - ((y0 + ((-y0) & 7)) >> 3)) & 31;
+            ST->composed += 6;
+            for (u16 b = 0; b < 16; b++) {
+                u16 key = G->g[(lr >> 1) * 16 + b];
+                if (key) compose_key(w, L, key & 0xff, 2);
+                for (u16 h = 0; h < 2; h++) {
+                    u32 r = key ? w[(h * 2 + (lr & 1)) * 8] : 0;
+                    for (u16 i = 0; i < 8; i++) *o++ = r;
+                }
+            }
+            DMA_queueDma(DMA_VRAM, o - 256, (PB_TILE + 256) * 32, 512, 2);
+            pb_max = 288;
+            pb_stripd = TRUE; strip = FALSE;
+        }
+        miss[0] |= strip;
         memcpy(L->pf, sv, 128); memcpy(L->pfh, sv + 128, 128);
         if (miss[0] | miss[1]) { pb_pend = TRUE; return; }
     }
-    if (!pb_pend && pb_lfi == G->fi && pb_lxl == xl && pb_ly0 == y0 && pb_lfl == (flip | G->rot << 1) && pb_lsig == pb_sig[0]) return;
-    pb_lfi = G->fi; pb_lxl = xl; pb_ly0 = y0; pb_lfl = flip | G->rot << 1;
+    if (pb_pearl) {
+        u16 v = (-y0) & 7;
+        if (v != pb_pv) {
+            if (ST->composed + 3 > COMPOSE_MAX || DMA_getQueueSize() + 1 > DMA_QUEUE_SIZE_DEFAULT - 24
+                || DMA_getQueueTransferSize() + 608 + PF_MAP_ROOM > DMA_getMaxTransferSize()) { pb_pend = TRUE; return; }
+            u32 *d = (u32 *)(btl_stage() + ST->composed * 256);
+            ST->composed += 3;
+            pearl_rows(d, PB_PEARL_ROWS, btl_pearl_row, v * 4);
+            DMA_queueDma(DMA_VRAM, d, (PB_TILE + PB_PEARL) * 32, 304, 2);
+            pb_max = max(pb_max, PB_PEARL + 19);
+            pb_pv = v;
+        }
+        xl = y0 = 0;
+    }
+    if (!pb_pend && pb_lfi == G->fi && pb_lxl == xl && pb_ly0 == y0 && pb_lfl == (flip | G->rot << 1 | (pb_strip >> 3) << 2) && pb_lsig == pb_sig[0]) return;
+    if (!pb_pend && pb_lfi == G->fi && pb_lxl == xl && (s16)(pb_ly0 + 7) >> 3 == (s16)(y0 + 7) >> 3 && pb_lfl == (flip | G->rot << 1 | (pb_strip >> 3) << 2)
+        && pb_lsig == pb_sig[0]) {
+        pb_ly0 = y0; pb_vs = (-y0) & 7;
+        btl_bg_scroll(0, pb_vs);
+        return;
+    }
+    pb_lfi = G->fi; pb_lxl = xl; pb_ly0 = y0; pb_lfl = flip | G->rot << 1 | (pb_strip >> 3) << 2;
     pb_pend = FALSE;
     s16 c = (y0 + ((-y0) & 7)) >> 3, ox = xl >> 3, hx = xl - ox * 8;
     s8 vs = (-y0) & 7;
@@ -5027,7 +5219,10 @@ static __attribute__((noinline, optimize("Os"))) void pb_draw(AnimLayer *L, type
             u16 rr = e ? q : q - 1, j = e ? e - 1 : 63;
             u16 lr = (rr - c) & 31, lc = (j - ox) & 31, oc = flip ? 31 - lc : lc;
             u16 key = G->g[(lr >> 1) * 16 + (oc >> 1)], v = 0;
-            if (key) {
+            if (!key) key = G->g[(lr >> 1) * 16 + ((oc >> 1) ^ 1)];
+            if (pb_pearl) v = rr < 19 ? TILE_ATTR_FULL(PAL0, 0, 0, 0, PB_TILE + PB_PEARL + rr) : 0;
+            else if (pb_strip && rr >= pb_strip >> 3) v = TILE_ATTR_FULL(PAL0, 0, 0, flip, PB_TILE + 256 + oc);
+            else if (key) {
                 u16 hb = (key >> 7) & 1, vb = (key >> 6) & 1;
                 v = TILE_ATTR_FULL(PAL0, 0, vb, hb ^ flip, PB_TILE + (key & 0x3f) * 4 + (((oc & 1) ^ hb) << 1 | ((lr & 1) ^ vb)));
             }
@@ -5048,8 +5243,10 @@ static __attribute__((noinline, optimize("Os"))) void pb_draw(AnimLayer *L, type
         pb_sig[q] = h;
     }
     pb_lsig = pb_sig[0];
+    if (pb_pearl) hx = 8;
     if (hx != pb_hx) {
         if (DMA_getQueueSize() + 5 > DMA_QUEUE_SIZE_DEFAULT - 8) pb_pend = TRUE;
+        else if (pb_pearl) { VDP_setHorizontalScrollLine(BG_B, 0, (s16 *)btl_pearl_hs, 152, DMA_QUEUE); pb_hx = hx; }
         else {
             for (u16 i = 0; i < 32; i++) BTL_CORE->wave_lines[i] = hx;
             for (u16 y = 0; y < 152; y += 32) VDP_setHorizontalScrollLine(BG_B, y, BTL_CORE->wave_lines, min(32, 152 - y), DMA_QUEUE);
@@ -5205,6 +5402,7 @@ static void hr_shift(u16 n)
     }
 }
 u16 btl_bg_max = ANIM_SPR_MAX;
+u8 btl_boss_step;
 #define CELL_15HZ 0
 u16 btl_draw_anim(u16 n, bool bg)
 {
@@ -5399,7 +5597,7 @@ static __attribute__((noinline, optimize("Os"))) void scroll_wave(u8 b1, u8 b2)
 static __attribute__((noinline, optimize("Os"))) void copy_threads(u8 fn, u16 targets)
 {
     u8 copies, delay;
-    if ((fn & 0x7f) == 0x59) {
+    if ((fn & 0x7f) == 0x59 || (fn & 0x7f) == 0x44) {
         for (u16 k = 0; k < 10 * 8; k++) {
             Thread *t = &ST->th[k];
             if (!t->active) continue;
@@ -5422,13 +5620,29 @@ static __attribute__((noinline, optimize("Os"))) void copy_threads(u8 fn, u16 ta
     case 0x24: copies = 5; delay = 6; break;
     case 0x7a: copies = 7; delay = 4; break;
     case 0x78: copies = 3; delay = 3; break;
+    case 0x53: copies = 5; delay = 2; break;
+    case 0x4d: copies = 2; delay = 16; break;
+    case 0x4c: copies = 7; delay = 6; break;
+    case 0x31: copies = 2; delay = 0; break;
+    case 0x1a: case 0x15: case 0x69: copies = 5; delay = 8; break;
+    case 0x22: case 0x70: case 0x72: copies = 5; delay = 0; break;
+    case 0x14: copies = 5; delay = 6; break;
+    case 0x17: copies = 1; delay = 40; break;
+    case 0x57: copies = 3; delay = 16; break;
+    case 0x71: copies = 5; delay = 16; break;
+    case 0x73: copies = 3; delay = 0; break;
+    case 0x67: copies = 3; delay = 8; break;
+    case 0x4b: copies = 7; delay = 1; break;
+    case 0x6f: copies = 3; delay = 3; break;
+    case 0x68: case 0x40: copies = 3; delay = 0; break;
     case 0x1c: copies = 3; delay = 0; break;
     case 0x7d: copies = 2; delay = 5; break;
+    case 0x3a: case 0x42: case 0x48:
     case 0x28: {
         static const u8 by_n[7] = { 0, 5, 2, 1, 1, 0, 0 };
         u16 n = 0;
         for (u16 b = targets; b; b &= b - 1) n++;
-        copies = by_n[min(n, 6)]; delay = 8;
+        copies = by_n[min(n, 6)]; delay = (fn & 0x7f) == 0x42 ? 2 : (fn & 0x7f) == 0x48 ? 16 : 8;
         break;
     }
     default: return;
@@ -5493,8 +5707,8 @@ static const u8 genju_init[2][20] = {
     { 8, 22, 16, 12, 10, 20, 27, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff } };
 #define GENJU_SPR0 0x55e6fu
 #define GENJU_SPR1 0x58u
-#define GENJU_BG1_0 0x80u
-#define GENJU_BG1_1 0x01u
+#define GENJU_BG1_0 0xaa090u
+#define GENJU_BG1_1 0x27u
 static bool ev_esper;
 
 #define ESP_HIDE 0x48u
@@ -5547,6 +5761,32 @@ COLD_OS static void init_fn(u8 fn, u8 *win)
     case 0x09: ST->math = 0x01; ST->pause[1] = TRUE; break;
     case 0x0a: ST->math = 0x04; ST->pause[1] = TRUE; break;
     case 0x66: ST->pause[1] = TRUE; break;
+    case 0x3d: ST->math = 0x02; *win |= 2; circle_init(4); circle_cost = 704; break;
+    case 0x3e: ST->math = 0x01; *win |= 2; circle_init(0); circle_cost = 558; break;
+    case 0x35: ST->math = 0x04; ST->see_through = 4; *win |= 2; circle_init(6); break;
+    case 0x39: ST->math = 0x05; ST->see_through = 4; break;
+    case 0x36: case 0x43: ST->math = 0x01; *win |= 4; circle_init(0);
+        if ((fn & 0x7f) == 0x43) circle_cost = 492;
+        break;
+    case 0x40: ST->math = 0x04; ST->see_through = 4; break;
+    case 0x42: *win |= 4; circle_init(0); circle_cost = 389; break;
+    case 0x5a: ST->math = 0x01; *win |= 2; circle_init(2); circle_cost = 510; break;
+    case 0x53: ST->pause[1] = TRUE; ST->math = 0x41; ST->see_through = 2; break;
+    case 0x67: ST->math = 0x41; ST->see_through = 2; break;
+    case 0x31: ST->math = 0x04; ST->pause[1] = TRUE; break;
+    case 0x22: ST->pause[1] = TRUE; break;
+    case 0x15: case 0x2d: case 0x23: case 0x58: ST->math = 0x04; break;
+    case 0x17: case 0x5e: case 0x68: ST->math = 0x01; break;
+    case 0x1a: ST->math = 0x04; *win |= 4; circle_init(0); ST->see_through = 4; circle_cost = 494; break;
+    case 0x04: ST->math = 0x04; *win |= 2; circle_init(0); break;
+    case 0x16: ST->math = 0x01; *win |= 2; circle_init(3); break;
+    case 0x4c: ST->math = 0x02; *win |= 2; circle_init(3); break;
+    case 0x0e: ST->math = 0x02; *win |= 2; circle_init(2); circle_cost = 612; break;
+    case 0x2a: ST->math = 0x02; *win |= 4; circle_init(2); circle_cost = 576; break;
+    case 0x29: ST->math = 0x02; *win |= 2; circle_init(6); circle_cost = 458; break;
+    case 0x76: ST->math = 0x01; *win |= 2; circle_init(0); break;
+    case 0x65: *win |= 4; circle_init(6); circle_cost = 632; break;
+    case 0x49: ST->math = 0x01; break;
     case 0x4e: ST->math = 0x05; ST->pause[0] = ST->pause[2] = TRUE; break;
     case 0x51: ST->math = 0x05; ST->see_through = 4; break;
     case 0x1b: case 0x1c: ST->math = 0x01; break;
@@ -5574,6 +5814,7 @@ static bool layer_load(u8 li, u16 script, u8 pal)
 {
     AnimLayer *L = &ST->lay[li];
     memset(L, 0, sizeof(AnimLayer));
+    if (script == 0xffff && !li) layer_pal(L, pal);
     if (script == 0xffff) return FALSE;
     const u8 *gp = btl_attack_gfx_prop[script & 0x7fff];
     L->nopal = !pal && !(sketch_on && !li);
@@ -5799,15 +6040,22 @@ COLD_OS static bool play_prop(const u8 *prop, u8 attacker, u16 targets, u16 miss
     if ((ST->see_through & 4) && (ST->math & 0x44) == 0x44) btl_behind_bg = 0x0f;
     bool any = FALSE;
     if (scr[2] != 0xffff && btl_attack_script_ptrs[scr[2] & 0x7fff] == 0x5f6c) { scr[2] = 0xffff; anim_sfx = ST->sfx; }
+    if (scr[1] == 0x14f) circle_cost = 379;
     if (scr[1] != 0xffff && btl_attack_script_ptrs[scr[1] & 0x7fff] == 0x5fa2) scr[1] = 0xffff;
     ST->streak = scr[1] == 0x16b;
-    if (ST->streak) { ST->streak_g = ground_mean(); ST->bg1_dark = TRUE; }
+    if (ST->streak) { ST->streak_g = ground_mean(); ST->bg1_dark = TRUE; ST->bgw[0] |= 2; }
+#if BTL_PLANE_FX
+    pf_yhold = scr[1] == 0x9e;
+#endif
+    if (scr[1] == 0x9e) btl_behind_bg = 0x0f;
+    if (scr[1] == 0x79) { ST->see_through &= ~2; add_ground(); }
     if (scr[1] == 0x81 || scr[1] == 0x172 || scr[1] == 0x25e) ST->see_through |= 2;
     if (scr[1] == 0x25e) {
         add_ground();
         ST->ground = (ST->ground & ~0xe0e) | min((ST->ground & 0xe) + 4, 0xe) | min((ST->ground & 0xe00) + 0x400, 0xe00);
         ST->win |= 2; circle_init(6);
     }
+    bool mute3 = scr[2] == 0x18e;
     for (u16 li = 0; li < 3; li++)
         any |= li || wpn_script == 0xffff ? layer_load(li, scr[li], prop[6 + li]) : scr[0] != 0xffff;
     if (wpn_script != 0xffff) any |= layer_load(0, wpn_gfx, wpn_pal);
@@ -5843,6 +6091,7 @@ COLD_OS static bool play_prop(const u8 *prop, u8 attacker, u16 targets, u16 miss
         L->palid = 240 + block_pal[blk_type - 1];
         any = TRUE;
     }
+    if (mute3) ST->lay[2].on = FALSE;
     if (!any) return FALSE;
     cache_flush(3);
     ST->npick = EFF_FREE ? 13 : 3;
@@ -5901,7 +6150,7 @@ COLD_OS static bool play_prop(const u8 *prop, u8 attacker, u16 targets, u16 miss
         pal_pick();
     }
     for (u16 li = 1; li < 3; li++) {
-        if (!ST->lay[li].on || scr[li] == 0xffff) continue;
+        if ((!ST->lay[li].on && !(li == 2 && mute3)) || scr[li] == 0xffff) continue;
         Thread *t = thread_create2(BG1_THREAD + li - 1, attacker, first, btl_attack_script_ptrs[scr[li] & 0x7fff], &ST->lay[li]);
         t->layer = li;
         t->missed = !(targets & ~missed);
@@ -5966,5 +6215,6 @@ static void prop_run(void)
     btl_draw_static(FALSE);
     for (u16 m = 0; m < 6; m++) btl_mon_priority(m, FALSE);
     btl_mon_sink_done();
+    btl_target_pal_end();
     for (u16 k = 0; k < ST->npick; k++) { pal_cur[EFF_CRAM(ST->pick_slot[k])] = ST->pal_save[k]; pal_load(EFF_CRAM(ST->pick_slot[k]), 1); }
 }

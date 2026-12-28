@@ -553,6 +553,7 @@ ECHO_BATTLE, ECHO_FIELD = (25, 70), (25, 100)
 FIELD_IDS = {0x1b, 0x2c, 0x8d, 0x96, 0x97, 0x99, 0xa6, 0xb5, 0xba, 0xbb, 0xd1, 0xdb, 0xc8, 0xe6, 0xe9, 0xea, 0xf0,
              0xe1, 0x27, 0xae}
 BATTLE_DRIVE = 2.0
+DRIVE = {0x67: 1.0, 0x85: 3.0}
 
 SFX_LEVEL = {0x99: 0.9, 0xdf: 0.25, 0xe1: 0.19, 0x27: 1.35}
 def render_sfx(scripts, insts, echo=ECHO_BATTLE):
@@ -577,6 +578,10 @@ LOOP_SFX = {0xd6: (0.561, 4.012, 0.45, 0.70, 0),
             0x79: (0.40, 1.85, 0.225, 0.233, 0),
             0x75: (0.03, 2.80, 0.308, 0.317, 0),
             0x0f: (0.80, 4.00, 0.45, 0.70, 0),
+            0x3e: (1.36, 2.80, 0.452, 0.465, 0),
+            0x06: (0.60, 2.63, 0.45, 0.70, 0),
+            0x81: (1.50, 3.60, 0.227, 0.232, 0),
+            0xde: (0.30, 2.02, 0.45, 0.70, 0),
             }
 LOOP_ENDLESS = {0xe1}
 LOOP_XFADE = 0.08
@@ -782,8 +787,18 @@ PSG_ECHO = {0xc5,
             0x00, 0x01,
             0x1e, 0x9e,
             0xb0,
+            0x34, 0xaa,
             0x02, 0x36, 0x37, 0x4d, 0x56, 0x66, 0x6e, 0x7b, 0x85, 0x9b, 0xa1, 0xc0, 0xd1, 0xe5, 0xe9, 0xfc}
 PSG_TRACK = {0x03, 0x40}
+PSG_ENV = {0x4d}
+def psg_env(rows, m, rate=DSP_RATE):
+    assert all(r[0] >> 12 == 15 and r[1] >> 12 == 15 for r in rows)
+    m = np.asarray(m, float)
+    on = int(np.flatnonzero(np.abs(m) > np.abs(m).max() * 0.01)[0])
+    hop = rate / 60
+    lev = [np.sqrt(np.mean(m[on + int(max(0, k - 0.5) * hop):on + int((k + 1.5) * hop)] ** 2)) for k in range(len(rows))]
+    top = max(lev)
+    return [(r[0], r[1], min(15, round(-10 * np.log10(max(v / top, 1e-3) ))) << 12 | (r[2] & 0xfff)) for r, v in zip(rows, lev)]
 def psg_track_frames(m, rate=DSP_RATE):
     w, hop = 2048, rate / 60
     win = np.hanning(w)
@@ -858,14 +873,49 @@ def psg_echo(rows, echo, delay=5, max_extra=150):
     while out and all(w >> 12 == 15 for w in out[-1]): out.pop()
     return out
 
-SFX_MAX_SEC = {0x21: (48 * 256 / 13300, 0.08),
-               0xf6: (4.0, 1.2),
+PSG_SOFT = {0x34: (2, False), 0xaa: (2, True)}
+def psg_soft(rows, down, rounded):
+    if not rounded: return [tuple(att_shift(w, down) for w in r) for r in rows]
+    out = [list(r) for r in rows] + [[0xf000] * 3 for _ in range(12)]
+    amp = lambda w: 0. if w >> 12 == 15 else 10 ** (-(w >> 12) / 5)
+    for c in (0, 1):
+        k, n = 0, len(out)
+        src = [r[c] for r in out]; p = lambda q: src[q] & 0x3ff if src[q] >> 12 != 15 else 0
+        while k < n:
+            if not p(k): k += 1; continue
+            e = k
+            while e < n and p(e) == p(k): e += 1
+            if e - k >= 6:
+                lv = []
+                for q in range(k, e):
+                    x = [amp(src[t]) for t in range(max(k, q - 2), min(e, q + 3))]
+                    lv.append(min(14, max(0, round(-5 * np.log10(sum(x) / len(x))))))
+                lv[0] = max(lv[0], 6)
+                for q in range(1, len(lv)): lv[q] = max(lv[q], lv[q - 1] - 2)
+                for q in range(len(lv)): out[k + q][c] = min(15, lv[q] + down) << 12 | p(k)
+                l, q = min(15, lv[-1] + down) + 1, e
+                while l < 15 and q < n and not p(q): out[q][c] = l << 12 | p(k); l += 1; q += 1
+            else:
+                for q in range(k, e): out[q][c] = min(15, (src[q] >> 12) + down) << 12 | p(k)
+            k = e
+    while out and all(w >> 12 == 15 for w in out[-1]): out.pop()
+    return [tuple(r) for r in out]
+SFX_MAX_SEC = {0x3e: (4.8, 0.3),
+               0x21: (48 * 256 / 13300, 0.08),
+               0xf6: (5.0, 1.0),
                0x63: (2.2, 0.7),
                0x8f: (2.5, 0.7),
                0x67: (2.2, 0.5),
                0xba: (2.6, 0.4)}
 HALF_SHARE = 0.10
 FULL_RATE = {0xe9}
+
+BUZZ_OVER, BUZZ_GAIN = 3.0, 3.0
+def buzz(m, held, quad):
+    import adpcmfx
+    own, h, q = adpcmfx.treble(m, DSP_RATE), adpcmfx.treble(*adpcmfx.dac(held)), adpcmfx.treble(*adpcmfx.dac(quad))
+    return h - own > BUZZ_OVER and h - q >= BUZZ_GAIN, 'treble own %.1f, held %.1f, smoothed %.1f dB' % (own, h, q)
+def hold2(pcm): return np.repeat(np.frombuffer(bytes(pcm), np.int8), 2).tobytes()
 TAIL_MIN, TAIL_THR, TAIL_FADE = 5 * 1024, 0.10, 0.1
 def pcm_high_share(pcm, rate, f0=3300):
     y = np.frombuffer(pcm, dtype=np.int8).astype(float)
@@ -883,6 +933,7 @@ def tail_trim(pcm, rate):
     if f: k[cut:] *= np.linspace(1, 0, f)
     k = np.concatenate([k, np.zeros((-len(k)) % 256)])
     return bytes((np.clip(np.round(k), -127, 127).astype(int) & 0xff).astype(np.uint8))
+
 WAVES_TOP = float(os.environ.get('WAVES_TOP', 32000))
 
 PITCH_SFX = {0x4e: [(list(range(9)), 1)],
@@ -961,7 +1012,37 @@ def pitch_build(i, insts):
         out.append(bytes((q & 0xff).astype(np.uint8)))
     while steps and not steps[-1]: steps.pop()
     return out, steps, notes
-HYBRID = {0xcf, 0x3a, 0x53, 0x68, 0x6f, 0x10, 0x31}
+HYBRID = {0xcf, 0x3a, 0x53, 0x68, 0x6f, 0x10, 0x31, 0x30, 0xc6, 0x73, 0xac}
+HYB_FINE = {0xac: ('square', 'echo'), 0x73: ('echo',)}
+HYB_LONG = {0x73: 8}
+HYB_JOIN = 48
+def hybrid_long(units, y, hz, wlen, amp, scale):
+    m, on = units * HYB_LEN, [k for k, a in enumerate(amp) if a > 0]
+    k0, flat = on[0], [k for k in on if amp[k] > .97 * max(amp)]
+    ka, kb = flat[0] + 1, flat[-1]
+    f = np.interp(np.arange(int(len(amp) / 60 * DSP_RATE)), (np.arange(len(hz)) + .5) * STEP, hz) / wlen
+    top = max(f[int(k / 60 * DSP_RATE)] for k in on) * 256 / 255
+    p0 = HYB_RATE * int(m * top / HYB_RATE + 1) / m
+    X = np.fft.rfft(y); X[np.fft.rfftfreq(len(y), 1 / DSP_RATE) > .46 * HYB_RATE] = 0; y = np.fft.irfft(X, len(y))
+    pos = np.cumsum(f / p0) * HYB_RATE / DSP_RATE
+    at = lambda k: pos[int(k / 60 * DSP_RATE)]
+    src = np.interp(np.arange(int(at(k0)), int(pos[min(len(y), len(pos)) - 1])), pos[:len(y)], y[:len(pos)])
+    a0, a1 = int(at(ka) - at(k0)), int(at(kb) - at(k0)) - m
+    err = lambda a: ((src[a - HYB_JOIN:a] - src[a + m - HYB_JOIN:a + m]) ** 2).sum() / (src[a - HYB_JOIN:a] ** 2).sum()
+    steps = [min(255, max(1, round(f[int(k / 60 * DSP_RATE)] / p0 * 256))) if a > 0 else 0 for k, a in enumerate(amp)]
+    run = np.cumsum([s / 256 * HYB_RATE / 60 for s in steps]); gone = run[kb - 1]
+    late = lambda a: ((a + m - gone) % m) / (steps[kb] / 256 * HYB_RATE / 60)
+    a = min((a for a in range(max(a0, HYB_JOIN), a1) if late(a) < 2), key=err)
+    r = np.linspace(0, 1, HYB_JOIN); head = src[:a + m].copy()
+    head[-HYB_JOIN:] = head[-HYB_JOIN:] * (1 - r) + src[a - HYB_JOIN:a] * r
+    ring = np.interp(np.arange(int(run[on[-1]] - gone) + HYB_LEN), run[kb - 1:on[-1] + 1] - gone, np.array(amp[kb - 1:on[-1] + 1]) / max(amp))
+    ring = np.concatenate([np.ones(HYB_LEN // 2), ring]); more = np.resize(head[a:], len(ring)) * ring
+    pad = -(a + m) % HYB_LEN
+    q = np.concatenate([np.zeros(pad), head, more, np.zeros(HYB_LEN * 2)]); q = np.concatenate([q, np.zeros(-len(q) % 256)])
+    data = bytes((np.clip(np.round(q * scale / 32768 * 124), -127, 127).astype(int) & 255).astype(np.uint8))
+    end, last = (pad + a + m) // HYB_LEN - 1, len(q) // HYB_LEN - 1; assert last < 256
+    print('hybrid loop: %d samples from %d, join %.2f, %.1f frames late, %d bytes' % (m, pad + a, err(a), late(a), len(data)))
+    return [(0xf000 | (k == k0) << 9 | (last if k >= kb else end), 0xf000 | s) if s else (0xf000, 0xf000) for k, s in enumerate(steps)], data
 HYB_LEN, HYB_RATE = 64, OUT_RATE / 2
 HYB_CYCLES = [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 28]
 HYB_FLOOR = 15
@@ -1059,6 +1140,25 @@ def hybrid_build(i, insts, cut=None):
     rows, alone, pk = hybrid_frames(i, insts)
     top = 32767 / pk
     noise, short = hybrid_noise(rows, alone, top)
+    fine, dry = HYB_FINE.get(i, ()), len(rows)
+    if 'square' in fine:
+        for v in range(len(alone)):
+            t = [k for k, f in enumerate(rows) if not f[v][0] and f[v][2] > 0]
+            rm = {k: float(np.sqrt(np.mean(np.square(alone[v][0][int(k / 60 * DSP_RATE):int((k + 1) / 60 * DSP_RATE)])) if len(alone[v][0]) > int(k / 60 * DSP_RATE) else 0)) for k in t}
+            for k in t: rows[k][v] = rows[k][v][:2] + (rm[k] / 32768,) + rows[k][v][3:]
+    if 'echo' in fine:
+        noise = [r[2] for r in psg_echo([(0xf000, 0xf000, z) for z in noise], ECHO_BATTLE)]
+        evol, efb = ECHO_BATTLE[0] / 128, ECHO_BATTLE[1] / 128
+        src = [list(f) for f in rows]
+        for k in range(dry + 60):
+            if k >= dry: rows.append([(v[0], v[1], 0., v[3], False) for v in src[-1]])
+            for v in range(len(alone)):
+                g, d = evol, k - 5
+                while d >= 0 and g > .02:
+                    if d < dry and not src[d][v][0] and src[d][v][2] * g > rows[k][v][2] and (k >= dry or not rows[k][v][0]):
+                        rows[k][v] = src[d][v][:2] + (src[d][v][2] * g, src[d][v][3], False)
+                    g, d = g * efb, d - 5
+        noise += [0xf000] * (len(rows) - len(noise)); rows += [[(v[0], v[1], 0., v[3], False) for v in src[-1]] for _ in range(len(noise) - len(rows))]
     top /= 10 ** ((min(6, short / 2) if cut is None else cut) / 20)
     lev = lambda a: HYB_FLOOR if a * top <= 10 ** (-HYB_FLOOR / 10) else max(0, int(round(-10 * np.log10(min(1, a * top)))))
     wlen = lambda ins: len(insts[ins]['pcm']) - (insts[ins]['loop'] or 0)
@@ -1074,9 +1174,10 @@ def hybrid_build(i, insts, cut=None):
         if v0 in t and f[k][2] < 1.5 * f[v0][2]: k = v0
         pick.append(k); v0 = k
     hz = [None if k is None else f[k][1] / wlen(f[k][3]) for f, k in zip(rows, pick)]
+    cap = 0 if 'square' in fine else HYB_TOP
     hits, k = [], 0
     while k < len(rows):
-        if hz[k] is None or hz[k] > HYB_TOP: k += 1; continue
+        if hz[k] is None or hz[k] > cap: k += 1; continue
         v, ins, e, lo, hi, l = pick[k], rows[k][pick[k]][3], k, 9e9, 0, 99
         while e < len(rows) and pick[e] == v and rows[e][v][3] == ins and hz[e] <= HYB_TOP and max(hi, hz[e]) <= 16 * min(lo, hz[e]):
             q = lev(rows[e][v][2])
@@ -1088,7 +1189,7 @@ def hybrid_build(i, insts, cut=None):
     for h, ins, n, v in hits:
         e = lad.setdefault((ins, n, lv[h[0]] % 4), [99, 0]); ls = [lv[k] for k in h]
         e[0], e[1] = min(e[0], *ls), max(e[1], *ls)
-        spans.setdefault((ins, n), []).append(alone[v] + ([rows[k][v][2] for k in h], h[0]))
+        if h[0] < dry: spans.setdefault((ins, n), []).append(alone[v] + ([rows[k][v][2] for k in h if k < dry], h[0]))
     data, at = b'', {}
     for (ins, n, r), (a, b) in sorted(lad.items()):
         y = hybrid_loop(spans[ins, n], wlen(ins), n) * loud; y *= min(1, 32767 / max(np.abs(y).max(), 1))
@@ -1103,11 +1204,19 @@ def hybrid_build(i, insts, cut=None):
         for k in h:
             c = at[ins, n, lv[h[0]] % 4, lv[k]]; assert c < 256 and (k != h[0] or c % 4 == 0)
             w[k] = [0xf000 | (k == h[0]) << 9 | c, 0xf000 | max(1, min(255, int(round(hz[k] / (n * HYB_RATE / HYB_LEN) * 256))))]
+    if i in HYB_LONG:
+        v = hits[0][3]; assert all(h[3] == v for h in hits)
+        w, data = hybrid_long(HYB_LONG[i], *alone[v], wlen(hits[0][1]), [rows[k][v][2] if hz[k] is not None and lv[k] < HYB_FLOOR and any(k in h[0] for h in hits) else 0 for k in range(len(rows))], top * loud)
+        for k in range(4, len(noise)):
+            l = [z >> 12 for z in noise[max(0, k - 3):k + 4]]; p = noise[k - 1] >> 12
+            if noise[k] >> 12 < 12: noise[k] = (p if abs(sum(l) / len(l) - p) < .75 else noise[k] >> 12) << 12 | noise[k] & 0xfff
     psg = lambda want: 15 if want < .03 else min(14, max(0, int(round(-10 * np.log10(want)))))
     div = lambda hz: min(1023, max(4, int(round(PSG_CLOCK / 32 / max(hz, 1)))))
     for k, f in enumerate(hz):
-        if f is not None and f > HYB_TOP:
-            v = rows[k][pick[k]]; x = np.asarray(insts[v[3]]['pcm'][insts[v[3]]['loop'] or 0:], float) / 32768
+        if f is not None and f > cap:
+            v = rows[k][pick[k]]
+            if 'square' in fine: w[k][0] = psg(v[2] * top * loud / 10 ** (PSG_MIX_DB / 20)) << 12 | div(f); continue
+            x = np.asarray(insts[v[3]]['pcm'][insts[v[3]]['loop'] or 0:], float) / 32768
             w[k][0] = psg(v[2] * top * loud * np.sqrt(2) * np.abs(np.fft.rfft(x))[1] / len(x) / 10 ** (PSG_MIX_DB / 20)) << 12 | div(f)
     out = [(w0, w1, z) for (w0, w1), z in zip(w, noise)]
     silent = lambda r: r[0] >> 12 == 15 and r[1] == 0xf000 and r[2] >> 12 == 15
@@ -1116,7 +1225,6 @@ def hybrid_build(i, insts, cut=None):
     return out, data
 PSG_LIVE = {0xa5}
 SFX_SHARE = {0xad: 0x1f, 0x8f: 0x1f,
-             0x30: 0x5f,
              0x78: 0x98,
              0xcb: 0x7d}
 def share_blocks(n, rate, src, src_rate):
@@ -1133,7 +1241,6 @@ def _insts(i=None):
     if _base is None: _base = load_samples()
     return song_insts(_base, SFX_SONG[i]) if i in SFX_SONG else _base
 def effect_mix(i):
-
     m = render_sfx(sfx_script(i), _insts(i), ECHO_FIELD if i in FIELD_IDS else ECHO_BATTLE)
     if i in SFX_MAX_SEC and is_pcm(i):
         sec, fade = SFX_MAX_SEC[i]
@@ -1144,14 +1251,15 @@ def effect_mix(i):
     return m
 def is_pcm(i):
     return i in SFX_IDS and i not in PSG_LIVE and i not in PITCH_SFX
-def pcm_job(i):
+def pcm_job(i, full=False):
     import adpcmfx
     m, lines = effect_mix(i), []
-    half = high_share(m) < 0.005 and i not in FULL_RATE
+    full = full or i in FULL_RATE
+    half = high_share(m) < 0.005 and not full
     rate = OUT_RATE // 2 if half else OUT_RATE
     pk = max(np.abs(m).max(), 1)
     if i not in FIELD_IDS:
-        d = BATTLE_DRIVE
+        d = DRIVE.get(i, BATTLE_DRIVE)
         m = np.tanh(d * m / pk) / np.tanh(d) * pk
     played = loop = None
     if i in LOOP_SFX:
@@ -1165,6 +1273,16 @@ def pcm_job(i):
         parts = [pcm[:ib * 256], pcm[ib * 256:ta * 256]] + ([] if endless else [pcm[ta * 256:]])
         enc = [adpcmfx.encode(p, half) for p in parts]
         dec = [adpcmfx.decode(e, len(p), half) for e, p in zip(enc, parts)]
+        quad = 0
+        if half:
+            around = [(b'', parts[1]), (b'', b'')] + ([] if endless else [(parts[1], b'')])
+            qe = [adpcmfx.encode_quad(p, a, b) for p, (a, b) in zip(parts, around)]
+            qd = [adpcmfx.decode_quad(e, len(p)) for e, p in zip(qe, parts)]
+            line = lambda d: d[0] + d[1] * 3 + (b'' if endless else d[2])
+            yes, why = buzz(m, line([hold2(d) for d in dec]), line(qd))
+            if yes:
+                enc, quad = qe, adpcmfx.QUAD_START
+                lines.append('buzz $%02X: %s: smoothed' % (i, why))
         enc = [e + bytes(-len(e) % 256) for e in enc]
         loop = ('    { 0x%02X, %d, %d, %d, %d, %d, %d, %d, %d },' % (
             (i, ib, len(enc[0]) // 256, len(enc[0]) // 256, body // 256, body, 65535, 65535, 65535) if endless else (
@@ -1172,10 +1290,10 @@ def pcm_job(i):
             fr(ib * 256 + (n - 0.5) * body), fr(t0 + tb * 128), fr(t0 + tb * 256) + 3)))
         lines.append('loop $%02X: %d -> %d bytes, coded %d%s: %s' % (i, was, len(pcm), sum(map(len, enc)), ' (half rate)' if half else '', rep))
         played = dec[0] + dec[1][:body] * n + (b'' if endless else dec[2])
-        return b''.join(enc), b''.join(dec), rate, half, True, played, loop, lines
+        return b''.join(enc), b''.join(dec), rate, half, True, played, loop, lines, quad
     else:
         pcm = to_pcm8(m, 124 * SFX_LEVEL.get(i, 1.0) / pk, rate)
-        was, to_half = len(pcm), not half and i not in FULL_RATE and pcm_high_share(pcm, rate) < HALF_SHARE
+        was, to_half = len(pcm), not half and not full and pcm_high_share(pcm, rate) < HALF_SHARE
         if to_half:
             half, rate = True, OUT_RATE // 2
             pcm = to_pcm8(m, 124 * SFX_LEVEL.get(i, 1.0) / pk, rate)
@@ -1187,6 +1305,16 @@ def pcm_job(i):
     coded = (os.environ.get('FF6GEN_ADPCMFX', '1') != '0'
              and not adpcmfx.source_features(i, sfx_script, CMD_BYTES, ()) & adpcmfx.KEEP_RAW)
     raw_pcm = pcm
+    if half and coded:
+        enc = adpcmfx.encode_quad(pcm)
+        yes, why = buzz(m, hold2(adpcmfx.decode(adpcmfx.encode(pcm, True), len(pcm), True)), adpcmfx.decode_quad(enc, len(pcm)))
+        if yes:
+            enc += bytes((-len(enc)) % 256)
+            f = pcm_job(i, True)
+            if len(f[0]) <= len(enc):
+                return f[:7] + (lines + ['buzz $%02X: %s: full rate, %d bytes' % (i, why, len(f[0]))],) + f[8:]
+            lines.append('buzz $%02X: %s: smoothed, %d -> %d bytes' % (i, why, len(pcm), len(enc)))
+            return bytes(enc), bytes(raw_pcm), rate, half, True, played, loop, lines, adpcmfx.QUAD_START
     if coded:
         enc = adpcmfx.encode(pcm, half)
         assert len(adpcmfx.decode(enc, blocks * 256, half)) == blocks * 256
@@ -1198,7 +1326,7 @@ def pcm_job(i):
         pcm = enc
         lines.append('coded $%02X: %d -> %d bytes, %.1f dB' % (i, len(raw_pcm), len(pcm),
                adpcmfx.snr(raw_pcm, adpcmfx.decode(pcm, blocks * 256, half))))
-    return bytes(pcm), bytes(raw_pcm), rate, half, coded, played, loop, lines
+    return bytes(pcm), bytes(raw_pcm), rate, half, coded, played, loop, lines, 0
 def psg_job(system, i):
     m = render_sfx([SYSTEM_SCRIPTS[i]] if system else sfx_script(i), _insts(), (0, 0))
     fr = psg_frames(m)
@@ -1208,6 +1336,7 @@ def psg_job(system, i):
 def script_job(i):
     if i in HYBRID:
         fr, data = hybrid_build(i, _insts(i))
+        if not data: return [tuple(q) for q in fr], ['PSG from the voices $%02X: %d frames' % (i, len(fr))], None
         return fr, ['hybrid $%02X: %d frames, loops %d bytes' % (i, len(fr), len(data))], data
     m = effect_mix(i)
     if i in PSG_TRACK:
@@ -1218,11 +1347,14 @@ def script_job(i):
     else:
         fr = psg_script_frames(sfx_script(i), _insts(i))
         if i in PSG_ECHO: fr = psg_echo(fr, ECHO_FIELD if i in FIELD_IDS else ECHO_BATTLE)
+        if i in PSG_ENV: fr = psg_env(fr, m)
     s = psg_parity(fr, m, i not in FIELD_IDS)
     fr = [tuple(att_shift(w, s) for w in r) for r in fr]
+    if i in PSG_SOFT: fr = psg_soft(fr, *PSG_SOFT[i])
     return fr, ['PSG script $%02X: %+d steps for its PCM level' % (i, s), 'PSG script $%02X: %d frames' % (i, len(fr))], None
 def pitch_job(i): return pitch_build(i, _insts())
 def choco_job():
+
     mml = open(os.path.join(DISASM, 'assets/mml/song/chocobos_running.mml'), encoding='utf8').read()
     mml = re.sub(r';(\d)\b', ']', re.sub(r'\$(\d)\b', '[8 ', mml))
     d, ch = mml_to_akao(mml.splitlines(True))['_default_'][:2]
@@ -1267,10 +1399,10 @@ def main():
     blob_items = {}
     total = 0
     loops = []
-    raws = {}
+    raws, starts = {}, {}
     for i, job in pcm_jobs.items():
         kind = 'sfx'
-        pcm, raw_pcm, rate, half, coded, played, loop, lines = job.result()
+        pcm, raw_pcm, rate, half, coded, played, loop, lines, at = job.result()
         say(lines)
         if loop: loops.append(loop)
         name = '%s_%02x_pcm' % (kind, i)
@@ -1278,6 +1410,7 @@ def main():
         total += len(pcm)
         tbl[kind][i] = (name, blocks, half, coded, names.get((kind, i), '?'))
         blob_items[name] = bytes(pcm)
+        starts[name] = at
         raws[i] = (bytes(v & 0xff for v in raw_pcm), rate)
         if wav:
             import wave
@@ -1315,7 +1448,7 @@ def main():
         vprint('pitched $%02X: %d stored notes, %d bytes; %d frames, %d notes' % (i, len(bases), sum(map(len, bases)), len(steps), len(notes)))
     hyb = []
     for i in SCRIPT_IDS:
-        if i in HYBRID: blob_items['sfx_%02x_pt' % i] = scripts[i].result()[2]; hyb.append(i); total += len(blob_items['sfx_%02x_pt' % i])
+        if i in HYBRID and scripts[i].result()[2]: blob_items['sfx_%02x_pt' % i] = scripts[i].result()[2]; hyb.append(i); total += len(blob_items['sfx_%02x_pt' % i])
     mb = open(os.path.join(out, 'music_bank.c')).read(4096)
     start = int(re.search(r'music_bank\[(\d+)\]', mb).group(1)) % adpcmfx.WINDOW
     if loops: blob_items['sfx_quiet_pcm'] = bytes(768)
@@ -1334,7 +1467,7 @@ def main():
     c.append('__asm__(".global sfx_blob_wofs\\n.set sfx_blob_wofs, %d");' % start)
     c.append('const u8 sfx_blob[%d] __attribute__((aligned(256), section(".sfxblob"))) = {\n%s\n};' % (size, rows))
     for k in off:
-        c.append('#define %s (sfx_blob + 0x%X)' % (k, off[k]))
+        c.append('#define %s (sfx_blob + 0x%X)' % (k, off[k] + starts.get(k, 0)))
     for kind, n in (('sfx', 256),):
         ent = ['    [0x%02X] = { %s, %d, %s, %s, "%s" },' % (i, nm, bl, 'TRUE' if hf else 'FALSE', 'TRUE' if cd else 'FALSE', t) for i, (nm, bl, hf, cd, t) in sorted(tbl[kind].items())]
         c.append('const SfxPcm %s_pcm[%d] = {\n%s\n};' % (kind, n, '\n'.join(ent)))
@@ -1359,7 +1492,7 @@ def main():
           '#define NUM_SFX_PITCH %d' % len(pitched),
           'extern const SfxPitch sfx_pitch[%d];' % max(1, len(pitched)),
           '',
-          'typedef struct { const u8 *base; u8 id; } SfxHyb;',
+          'typedef struct { const u8 *base; u8 id, loop; } SfxHyb;',
           '#define NUM_SFX_HYB %d' % len(hyb),
           'extern const SfxHyb sfx_hyb[%d];' % max(1, len(hyb))]
     ent = []
@@ -1380,7 +1513,7 @@ def main():
         scr.append('    { %d, sfx_scr_%02x, "%s" },' % (len(fr), i, names.get(('sfx', i), '?')))
     c.append('const u8 game_scr_id[%d] = { %s };' % (max(1, len(SCRIPT_IDS)), ', '.join('0x%02X' % i for i in SCRIPT_IDS) or '0'))
     c.append('const SysPsg game_scr[%d] = {\n%s\n};' % (max(1, len(SCRIPT_IDS)), '\n'.join(scr) or '    { 0, NULL, "" }'))
-    c.append('const SfxHyb sfx_hyb[%d] = { %s };' % (max(1, len(hyb)), ', '.join('{ sfx_%02x_pt, 0x%02X }' % (i, i) for i in hyb) or '{ 0 }'))
+    c.append('const SfxHyb sfx_hyb[%d] = { %s };' % (max(1, len(hyb)), ', '.join('{ sfx_%02x_pt, 0x%02X, %d }' % (i, i, HYB_LONG.get(i, 1)) for i in hyb) or '{ 0 }'))
     c.append('const u8 game_psg_id[%d] = { %s };' % (max(1, len(PSG_IDS)), ', '.join('0x%02X' % i for i in PSG_IDS) or '0'))
     c.append('const SysPsg game_psg[%d] = {\n%s\n};' % (max(1, len(PSG_IDS)), '\n'.join(ent) or '    { 0, NULL, "" }'))
     m = choco.result()

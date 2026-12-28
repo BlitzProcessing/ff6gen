@@ -412,7 +412,7 @@ def main(dis, out):
         ('MAP', map32.astype('>u2').tobytes())])
     c = ['',
          '#include "trench_data.h"',
-         'const u8 trench_ap[%d] = {\n%s\n};' % (len(blobp), words(blobp, 32, '0x%02X')),
+         'const u8 trench_ap[%d] __attribute__((section(".page11"))) = {\n%s\n};' % (len(blobp), words(blobp, 32, '0x%02X')),
          'const u32 trench_scale[TRENCH_BANDS] = { %s };' % ', '.join(map(str, scales)),
          'const u16 trench_pal[16] = {\n%s\n};' % words(cram, 16, '0x%04X'),
          'const u8 trench_sin[91] = { %s };' % ', '.join(map(str, sine)),

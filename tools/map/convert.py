@@ -25,11 +25,12 @@ def colour_table(m):
     img = index_image(m)
     cnt, adj = stats(img, n)
     rgbs = [m.rgb(i) for i in range(n)]
+    line = cc.line_pairs(img, rgbs)
     out = {}
     for p0 in range(0, n, 16):
         ix = list(range(p0 + 1, min(n, p0 + 16)))
         if ix:
-            for i, g in zip(ix, cc.convert([rgbs[i] for i in ix], cnt[ix], adj[np.ix_(ix, ix)])):
+            for i, g in zip(ix, cc.convert([rgbs[i] for i in ix], cnt[ix], adj[np.ix_(ix, ix)], line[np.ix_(ix, ix)])):
                 out[i] = map_word(m, i, cc.md_word(g))
         out[p0] = nearest_md(rgbs[p0])
     return out
@@ -47,6 +48,8 @@ def cie94(a, b):
     c = cc.chroma_ref(c1, c2)
     return np.sqrt(dl ** 2 + ((c1 - c2) / (1 + 0.045 * c)) ** 2 + dh2 / (1 + 0.015 * c) ** 2)
 FIELD_RULE = 'cie94'
+
+VIVID_K, VIVID_MIN = 1.0, 20
 _fd = {}
 def field_dist(a, b):
     if a == b: return 0
@@ -57,13 +60,63 @@ def field_dist(a, b):
     k = (a, b)
     if k not in _fd:
         lab = lambda w: cc.cielab(tuple(cc.DAC[(w >> s) & 7] for s in (1, 5, 9))) * 100
-        _fd[k] = float(cie94(lab(a), lab(b)) ** 2)
+        x, y = lab(a), lab(b)
+        c = float(np.hypot(x[1], x[2]))
+        lost = max(0.0, c - float(x[1] * y[1] + x[2] * y[2]) / c) if c >= VIVID_MIN else 0.0
+        _fd[k] = float(cie94(x, y) ** 2) + (VIVID_K * lost) ** 2
     return _fd[k]
-
 def rule_parts(rule=None):
     rule = rule or FIELD_RULE
     return (field_dist, 'tint' if DITHER_TINT else False) if rule == 'cie94' else (pool_distance, True)
-def dither_pairs(items, dmin=None, gain=None, share=None, tint_only=False):
+SMOOTH_MIN, SMOOTH_NEAR, SMOOTH_ERR, SMOOTH_GAIN, SMOOTH_SHARE, SMOOTH_DL = .6, 9.0, 4.0, .75, .002, 16.0
+SMOOTH_APPROX = .45
+SMOOTH_BLACK = .02
+_smooth_mix = []
+
+DARK_L, DARK_ERR, DARK_GAIN, DARK_SHARE, DARK_DL = (5, 15), 4.0, .75, .002, 10.0
+_dark_mix = []
+def dark_pair(s, e1):
+    import numpy as np
+    from itertools import product
+    if not _dark_mix:
+        G = list(product((0, 1), repeat=3))
+        L = {g: cc.cielab(np.array(cc.show(g), float))[0] * 100 for g in G}
+        P = [(a, b) for i, a in enumerate(G) for b in G[i + 1:] if abs(L[a] - L[b]) <= DARK_DL]
+        A, B = (np.array([cc.show(p[k]) for p in P], float) for k in (0, 1))
+        l = (cc._lin(A) + cc._lin(B)) / 2
+        _dark_mix.extend([P, cc.cielab(np.where(l > 0.0031308, 1.055 * np.maximum(l, 1e-9) ** (1 / 2.4) - 0.055, 12.92 * l) * 255) * 100])
+    e = cie94(s[None], _dark_mix[1])
+    j = int(e.argmin())
+    return _dark_mix[0][j] if e[j] <= DARK_GAIN * e1 else None
+def smooth_share(images, rgb):
+
+    import numpy as np
+    n = len(rgb)
+    lab = cc.cielab(np.array(rgb, float)) * 100
+    near = np.array([[cie94(lab[i], lab[j]) < SMOOTH_NEAR for j in range(n)] for i in range(n)]) | np.eye(n, dtype=bool)
+    cnt, ok = np.zeros(n), np.zeros(n)
+    for ix in images:
+        q, good = np.pad(ix, 1, mode='edge'), np.ones(ix.shape, bool)
+        for a, b in ((0, 1), (2, 1), (1, 0), (1, 2)): good &= near[ix, q[a:a + ix.shape[0], b:b + ix.shape[1]]]
+        cnt += np.bincount(ix.ravel(), minlength=n); ok += np.bincount(ix.ravel(), weights=good.ravel(), minlength=n)
+    return {i: float(ok[i] / cnt[i]) for i in range(n) if cnt[i]}
+def smooth_pair(s, e1):
+    import numpy as np
+    if not _smooth_mix:
+        G = [tuple(int(v) for v in g) for g in cc.GEN]
+        P = [(a, b) for i, a in enumerate(G) for b in G[i + 1:]
+             if max(abs(x - y) for x, y in zip(a, b)) == 1 and sum(abs(x - y) for x, y in zip(a, b)) <= 2]
+        A, B = (np.array([cc.show(p[k]) for p in P], float) for k in (0, 1))
+        la, lb = cc.cielab(A)[:, 0] * 100, cc.cielab(B)[:, 0] * 100
+        l = (cc._lin(A) + cc._lin(B)) / 2
+        M = cc.cielab(np.where(l > 0.0031308, 1.055 * np.maximum(l, 1e-9) ** (1 / 2.4) - 0.055, 12.92 * l) * 255) * 100
+        keep = np.abs(la - lb) <= SMOOTH_DL
+        _smooth_mix.extend([[p for p, k in zip(P, keep) if k], M[keep]])
+    e = cie94(s[None], _smooth_mix[1])
+    j = int(e.argmin())
+    return _smooth_mix[0][j] if e[j] <= SMOOTH_GAIN * e1 else None
+
+def dither_pairs(items, dmin=None, gain=None, share=None, tint_only=False, smooth=None, dl=None):
     DITHER_MIN = globals()['DITHER_MIN'] if dmin is None else dmin
     DITHER_GAIN = globals()['DITHER_GAIN'] if gain is None else gain
     DITHER_SHARE = globals()['DITHER_SHARE'] if share is None else share
@@ -75,13 +128,26 @@ def dither_pairs(items, dmin=None, gain=None, share=None, tint_only=False):
     for key, rgb, n, word in items:
         if not n: continue
         s = lab(rgb)
+        if smooth and smooth.get(key, 0) >= SMOOTH_MIN and n >= SMOOTH_SHARE * total:
+            e1 = float(cie94(s, lab(cc.show(lv(word)))))
+            pr = smooth_pair(s, e1) if e1 >= SMOOTH_ERR else None
+            if pr and n > SMOOTH_BLACK * total and any(max(g) <= 1 and not g[1] for g in pr): pr = None
+            if pr:
+                out[key] = (cc.md_word(pr[0]), cc.md_word(pr[1]))
+                continue
+        elif smooth and DARK_L[0] < s[0] < DARK_L[1] and n >= DARK_SHARE * total:
+            e1 = float(cie94(s, lab(cc.show(lv(word)))))
+            pr = dark_pair(s, e1) if e1 >= DARK_ERR else None
+            if pr:
+                out[key] = (cc.md_word(pr[0]), cc.md_word(pr[1]))
+                continue
         near = [p for s2, p in seeds if cie94(s2, s) < DITHER_MERGE]
         if near:
             out[key] = near[0]; continue
         if n < DITHER_SHARE * total: continue
         g1 = lv(word)
         e1 = cie94(s, lab(cc.show(g1)))
-        tint = DITHER_TINT and g1[0] == g1[1] == g1[2] and np.hypot(s[1], s[2]) >= DITHER_TINT
+        tint = DITHER_TINT and any(g1) and g1[0] == g1[1] == g1[2] and np.hypot(s[1], s[2]) >= DITHER_TINT
         if (e1 < DITHER_MIN or tint_only) and not tint: continue
         around = list(product(*[range(max(v - 1, 0), min(v + 1, 7) + 1) for v in g1]))
         best = None
@@ -90,6 +156,7 @@ def dither_pairs(items, dmin=None, gain=None, share=None, tint_only=False):
                 if a >= b: continue
                 steps = sum(abs(x - y) for x, y in zip(a, b))
                 if steps > 1 and not (tint and g1 in (a, b) and steps == 2): continue
+                if dl and abs(lab(cc.show(a))[0] - lab(cc.show(b))[0]) > dl: continue
                 mix = [(x + y) / 2 for x, y in zip(cc.show(a), cc.show(b))]
                 e = cie94(s, lab(mix))
                 if best is None or e < best[0]: best = (e, a, b)
@@ -97,16 +164,70 @@ def dither_pairs(items, dmin=None, gain=None, share=None, tint_only=False):
             out[key] = (cc.md_word(best[1]), cc.md_word(best[2]))
             seeds.append((s, out[key]))
     return out
+DITHER_ONE = 1.25
+DITHER_PATCH, DITHER_FULL = 64, 48
+DITHER_TILES, DITHER_PX, DITHER_SEEN = .33, 16, 5.0
+def largest_patch(images, keys):
+    most = 0
+    for ix in images:
+        g = np.isin(ix, list(keys)); h, w = g.shape[0] // 8, g.shape[1] // 8
+        left = set(map(tuple, np.argwhere(g[:h * 8, :w * 8].reshape(h, 8, w, 8).sum((1, 3)) >= DITHER_FULL).tolist()))
+        while left:
+            todo, n = [left.pop()], 0
+            while todo:
+                y, x = todo.pop(); n += 1
+                for q in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                    if q in left: left.remove(q); todo.append(q)
+            most = max(most, n)
+    return most
+def dither_cap(dith, base, images, rgbs, words):
+    lab = lambda c: cc.cielab(np.asarray(c, float)) * 100
+    show = lambda w: np.array(cc.show(((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7)), float)
+    n = len(rgbs)
+    cnt = sum(np.bincount(ix.ravel(), minlength=n) for ix in images)
+    def tiles(ix, keys):
+        g = np.isin(ix, list(keys)); h, w = g.shape[0] // 8, g.shape[1] // 8
+        return float((g[:h * 8, :w * 8].reshape(h, 8, w, 8).sum((1, 3)) >= DITHER_PX).mean())
+    seen = lambda pr: abs(lab(show(pr[0]))[0] - lab(show(pr[1]))[0]) >= DITHER_SEEN
+    def saved(k, pr):
+        l = (cc._lin(show(pr[0])) + cc._lin(show(pr[1]))) / 2
+        mix = np.where(l > 0.0031308, 1.055 * np.maximum(l, 1e-9) ** (1 / 2.4) - 0.055, 12.92 * l) * 255
+        s = lab(rgbs[k])
+        return float(cie94(s, lab(show(words[k]))) - cie94(s, lab(mix)))
+    alike = {}
+    for k, pr in dith.items(): alike.setdefault(pr, []).append(k)
+    wide = {pr for pr, ks in alike.items() if seen(pr) and largest_patch(images, ks) > DITHER_PATCH}
+    out, groups = {}, {}
+    one = {}
+    for pr in wide:
+        for k in alike[pr]:
+            err = lambda w: float(cie94(lab(rgbs[k]), lab(show(w))))
+            w = min(pr, key=err)
+            if err(w) <= DITHER_ONE * err(words[k]): one[k] = (w, w)
+    for k, pr in dith.items():
+        if pr in wide: continue
+        if base.get(k) == pr or not seen(pr): out[k] = pr
+        else: groups.setdefault(pr, []).append(k)
+    on = {k for k, pr in out.items() if seen(pr)}
+    gain = {pr: sum(cnt[k] * saved(k, pr) for k in ks) / sum(cnt[k] for k in ks) for pr, ks in groups.items()}
+    for pr in sorted(groups, key=lambda q: (-gain[q], q)):
+        if max(tiles(ix, on | set(groups[pr])) for ix in images) <= DITHER_TILES: on |= set(groups[pr])
+    flat = {words[k] for pr, ks in alike.items() if pr in wide or pr in groups for k in ks if k not in on and k not in one}
+    return one | {k: pr for k, pr in dith.items() if k in on or k in out and (base.get(k) == pr or not flat & set(pr))}
 def dither_table(m, skip=(), tint_only=False):
     from colorconv_eval import index_image, stats
-    cnt, _ = stats(index_image(m), len(m.colors))
-    return dither_pairs([(int(i), m.rgb(i), int(cnt[i]), m.md_tbl[i]) for i in np.argsort(-cnt, kind='stable')
-                         if i % 16 and i not in skip], tint_only=tint_only)
+    im = index_image(m)
+    cnt, _ = stats(im, len(m.colors))
+    smooth = smooth_share([im], [m.rgb(i) for i in range(len(m.colors))]) if tint_only else None
+    items = [(int(i), m.rgb(i), int(cnt[i]), m.md_tbl[i]) for i in np.argsort(-cnt, kind='stable') if i % 16 and i not in skip]
+    dith = dither_pairs(items, tint_only=tint_only, smooth=smooth)
+    return dither_cap(dith, dither_pairs(items, tint_only=tint_only), [im], [m.rgb(i) for i in range(len(m.colors))], m.md_tbl) if smooth else dith
 def cdist(a, b):
     ra, ga, ba = ((a >> 1) & 7, (a >> 5) & 7, (a >> 9) & 7)
     rb, gb, bb = ((b >> 1) & 7, (b >> 5) & 7, (b >> 9) & 7)
     return 3 * (ra - rb) ** 2 + 4 * (ga - gb) ** 2 + 2 * (ba - bb) ** 2
 PAL_CAP = [15, 11, 15, 15]
+
 PAL_SLOTS = [list(range(1, 16)), [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15], list(range(1, 16)), list(range(1, 16))]
 UI_SLOTS = (1, 2, 9, 10)
 def pack(sets, k, cap=None):
@@ -125,18 +246,38 @@ def pack(sets, k, cap=None):
 def tile_error(cnt, pal, dist=cdist):
     far = 99 if dist is cdist else 1e9
     return sum(n * min((dist(c, q) for q in pal), default=far) for c, n in cnt.items() if c not in pal)
-def reduce_colors(refs, k, tries=40, seed=1, usage=None, dist=cdist, fixed=frozenset(), refine=False):
+
+STAND_OUT = 2.0
+STAND_AB = (10, 30)
+def stand_out(maps, table, dith=()):
+    if not STAND_OUT: return {}
+    from colorconv_eval import index_image, stats
+    n = len(maps[0].colors)
+    cnt, adj = np.zeros(n), np.zeros((n, n))
+    for m in maps:
+        c, a = stats(index_image(m), n)
+        cnt += c; adj += a + a.T
+    ab = cc.cielab(np.array([maps[0].rgb(i) for i in range(n)], float))[:, 1:] * 100
+    step = (adj * np.hypot(*(ab[:, None] - ab[None]).transpose(2, 0, 1))).sum(1) / np.maximum(adj.sum(1), 1)
+    f = 1 + STAND_OUT * np.clip((step - STAND_AB[0]) / (STAND_AB[1] - STAND_AB[0]), 0, 1)
+    out = {}
+    for i in range(n):
+        if i % 16 and cnt[i] and f[i] > 1:
+            for w in dith[i] if i in dith else (table[i],): out[w] = max(out.get(w, 1), float(f[i]))
+    return out
+def reduce_colors(refs, k, tries=40, seed=1, usage=None, dist=cdist, fixed=frozenset(), refine=False, stand={}):
     if fixed:
         return _reduce_fixed(refs, k, tries, seed, usage, dist, frozenset(fixed))
     if refine:
-        return _refine(refs, k, usage, dist, _reduce(refs, k, tries, seed, usage, dist, keep=4))
+        return _refine(refs, k, usage, dist, _reduce(refs, k, tries, seed, usage, dist, keep=4, stand=stand), stand)
     return _reduce(refs, k, tries, seed, usage, dist)
-def _refine(refs, k, usage, dist, starts):
+def _refine(refs, k, usage, dist, starts, stand={}):
     groups = {}
     for key, px in refs.items():
         cnt = Counter(c for r in px for c in r if c is not None)
         n = usage.get(key, 1) if usage else 1
         if n != 1: cnt = Counter({c: v * n for c, v in cnt.items()})
+        if stand: cnt = Counter({c: v * stand.get(c, 1) for c, v in cnt.items()})
         if cnt: groups.setdefault(frozenset(cnt), Counter()).update(cnt)
     cols = sorted({c for st in groups for c in st})
     if not cols: return starts[0][1], {}, 0
@@ -227,7 +368,7 @@ def _reduce_fixed(refs, k, tries, seed, usage, dist, fixed):
         if err < best[0]: best = (err, [sorted(p) for p in pals])
         if best[0] == 0: break
     return best[1], {c: c for s, _ in items for c in s}, best[0]
-def _reduce(refs, k, tries=40, seed=1, usage=None, dist=cdist, keep=0):
+def _reduce(refs, k, tries=40, seed=1, usage=None, dist=cdist, keep=0, stand={}):
     import random
     groups = {}
     for key, px in refs.items():
@@ -235,6 +376,7 @@ def _reduce(refs, k, tries=40, seed=1, usage=None, dist=cdist, keep=0):
         n = usage.get(key, 1) if usage else 1
         if n != 1:
             cnt = Counter({c: v * n for c, v in cnt.items()})
+        if stand: cnt = Counter({c: v * stand.get(c, 1) for c, v in cnt.items()})
         if cnt:
             groups.setdefault(frozenset(cnt), Counter()).update(cnt)
     items = list(groups.items())
@@ -322,6 +464,7 @@ def anim_groups(m):
         uniq = list(dict.fromkeys(frames))
         out[g] = dict(speed=speed, uniq=uniq, seq=[uniq.index(f) for f in frames])
     return out
+LAMP_MAPS = {0x29, 0x2B, 0x30, 0x32, 0x6D, 0x6E, 0x70, 0x9A, 0xDB}
 BG3_AS_SPRITE = {0x2A, 0x17}
 LIGHT_BEHIND = {0x64: ((34, 5, 35, 8),)}
 LIGHT_OVER = {0x10B, 0x10D, 0x10F, 0x112}
@@ -347,7 +490,6 @@ WATER_CANON = WATER_MAPS - {0x9D, 0x9F}
 WATER_SEA = {0xBB: dict(tiles={0xF4: 0x07}, event='_ca8d22')}
 
 WATER_ANIM3 = {0x71, 0xA8}
-
 WATER_ANIM3_SPEED = 0x80
 WATER_STILL = {0x9C}
 def event_bg_mods(disasm, label, bg):
@@ -573,7 +715,7 @@ def merge_bg3(m, maps, cells, refs, groups, pending, events=()):
                   if rows3[y][x] != empty]
     else:
         placed = []
-    if m.id in BG3_AS_SPRITE:
+    if m.id in BG3_AS_SPRITE | LAMP_MAPS:
         placed = []
     events = sorted((x, y, t3) for x, y, t3 in events
                     if y < len(maps[0]) and x < len(maps[0][0]) and not blank(t3))
@@ -654,6 +796,7 @@ def merge_bg3(m, maps, cells, refs, groups, pending, events=()):
                 st = steam_frames(w3)
                 if not any(c for f in st for r in f for c in r):
                     continue
+
                 g1, g2 = (g if g and len(groups[g]['uniq']) > 1 else None for g in (m.anim_group(0, w1), m.anim_group(1, w2)))
                 p1h, p2h = bool(w1 & 0x2000), bool(w2 & 0x2000)
                 if (g1 and not g2 and p1h >= p2h) or (g2 and not g1 and p2h and not p1h):
@@ -680,7 +823,6 @@ def merge_bg3(m, maps, cells, refs, groups, pending, events=()):
                 p2 = [[md(c) for c in r] for r in m.tile_pixels(1, w2)]
                 hi1, hi2 = bool(w1 & 0x2000), bool(w2 & 0x2000)
                 if hi1:
-
                     refs[('s1', w1, w3)] = (p1, st)
                     ents_a[q] = (('s1', w1, w3), 0, not key[3])
                     continue
@@ -716,6 +858,10 @@ def merge_bg3(m, maps, cells, refs, groups, pending, events=()):
             cells[0][new], cells[1][new] = ents_a, ents_b
         maps[0][y][x] = maps[1][y][x] = combos[key]
     return [k[0] for k in sorted(combos, key=combos.get)], events, fire
+def steam_dist(a, b, dist):
+    if dist is not field_dist or (a | b) & ANIM_TAG: return dist(a, b)
+    lab = lambda w: cc.cielab(tuple(cc.DAC[(w >> s) & 7] for s in (1, 5, 9))) * 100
+    return float(((lab(a) - lab(b)) ** 2).sum())
 def fit_steam(steam, refs, pals, remap, dist=cdist, solid=False):
     for key, (base, frames) in steam.items():
         cols = {remap[c] for r in base for c in r if c is not None} if base else set()
@@ -742,7 +888,7 @@ def fit_steam(steam, refs, pals, remap, dist=cdist, solid=False):
                     if c not in p and len(p) < cap:
                         p.append(c); p.sort()
                     if c not in p:
-                        c = min(p, key=lambda x: dist(c, x))
+                        c = min(p, key=lambda x: (dist if solid else lambda a, b: steam_dist(a, b, dist))(c, x))
                     remap.setdefault(c, c)
                     row.append(c)
                 fr.append(row)
@@ -826,16 +972,14 @@ def strip_black(m, cells, refs, under):
     return black
 ANIM_TAG, ANIM_MASK = 0x1000, 0x0eee
 EVENT_SOFT = 0x0001
-
 def soft_pair(a, b):
-    return bool(a & b & EVENT_SOFT) and (a & ~ANIM_MASK) == (b & ~ANIM_MASK)
 
+    return bool(a & b & EVENT_SOFT) and (a & ~ANIM_MASK) == (b & ~ANIM_MASK)
 EVENT_COLOURS = {
     0x75: [(49,), (55, 56, 57), (58,)],
 
     0x79: [(94, 115)],
 }
-
 _STAGE = [tuple(range(80, 111)), (111,)]
 SOFT_EVENT_MAPS = {0xe7, 0xe9, 0xea, 0xeb, 0xef}
 SPLIT_EVENT_MAPS = set(SOFT_EVENT_MAPS)
@@ -846,9 +990,10 @@ for _m in (0x06, 0x0a):
 EVENT_COLOURS[0x157] = [tuple(range(21, 25)) + tuple(range(32, 49)) + tuple(range(53, 120)),
                         tuple(range(17, 21)) + tuple(range(25, 32)) + tuple(range(49, 53)), (13, 14, 15)]
 SOFT_EVENT_MAPS.add(0x157)
+
 FLAME_SOLID = {0xFD}
-FIRE_RAMP2 = {13: ((255, 246, 164), 10), 14: ((238, 139, 16), 13), 15: ((172, 90, 16), 7)}
-FIRE_WORDS2 = {10: 0x6AC, 13: 0x06A, 7: 0x248}
+FIRE_RAMP2 = {13: ((255, 246, 164), 10), 14: ((238, 139, 16), 13), 15: ((172, 90, 16), 12)}
+FIRE_WORDS2 = {10: 0x6AC, 13: 0x04A, 12: 0x248}
 def fire_pal2(m, used):
     if not used or any(c not in FIRE_RAMP2 or tuple(m.rgb(c)) != FIRE_RAMP2[c][0] for c in used): return None
     return {c: FIRE_RAMP2[c][1] for c in used}
@@ -884,7 +1029,7 @@ def convert(m, k, layers=(0, 1), bg3=True, extra=None, dither=None, rule=None):
         d = convert_(m, k, layers, bg3, extra, rule_dither if dither is None else dither, dist)
     except KeyError:
         return plain
-    if d['dithered'] and d['merged'] <= plain['merged'] + DITHER_APPROX and len(d['tiles']) <= max(len(plain['tiles']) * 1.1, len(plain['tiles']) + 8)             and (d['dithered'] and (rule_dither if dither is None else dither) != 'tint' or tint_helps([m], [plain], [d])):
+    if d['dithered'] and d['merged'] <= plain['merged'] + max(DITHER_APPROX, SMOOTH_APPROX * len(plain['tiles'])) and len(d['tiles']) <= max(len(plain['tiles']) * 1.1, len(plain['tiles']) + 8)             and (d['dithered'] and (rule_dither if dither is None else dither) != 'tint' or tint_helps([m], [plain], [d])):
         return d
     return plain
 def tint_helps(maps, plain, trial):
@@ -894,10 +1039,11 @@ def tint_helps(maps, plain, trial):
     return e(trial) < e(plain)
 def convert_(m, k, layers, bg3, extra, dither, dist=cdist):
     state = prepare(m, layers, bg3, extra, dither)
+    stand = stand_out([m], m.md_tbl, state['dith'])
     if m.id in SPLIT_EVENT_MAPS and k == 2:
-        pals, remap, _ = reduce_split(state['flat'], state['usage'], dist)
+        pals, remap, _ = reduce_split(state['flat'], state['usage'], dist, stand)
     else:
-        pals, remap, _ = flame_slots([m], lambda: reduce_colors(state['flat'], k, usage=state['usage'], dist=dist, refine=True))
+        pals, remap, _ = flame_slots([m], lambda: reduce_colors(state['flat'], k, usage=state['usage'], dist=dist, refine=True, stand=stand))
     state['distance'] = dist
     add_pal0([m], pals)
     fit_layers(state, pals, remap)
@@ -935,6 +1081,7 @@ def prepare(m, layers, bg3, extra, dither, table=None, dithers=None, tags=None):
         assert m.cmath in ((0x42, 0x13, 0x17), (0x41, 0x13, 0x17)), m.cmath
         bake_water(m, maps, cells, refs, groups, md, (extra or {}).get(1, ()), orig1)
     events3 = (extra or {}).get(2, ())
+
     if bg3 and (m.layers[2] or events3) and tuple(layers) == (0, 1) and m.bg3_math() and bg3_locked(m):
         assert not orig1, 'a BG1 water bake and merge_bg3 on one map'
         orig1, fire_cells, fire = merge_bg3(m, maps, cells, refs, groups, pending, events3)
@@ -945,7 +1092,9 @@ def prepare(m, layers, bg3, extra, dither, table=None, dithers=None, tags=None):
         del refs[key]
     backdrop = strip_backdrop(m, cells, refs, under)
     flat = {key: (sum(v, []) if isinstance(key, tuple) and key[0] in ('anim', 'water') else v) for key, v in refs.items()}
-    usage = Counter(e[0] for bg in layers for row in maps[bg] for t in row for e in cells[bg][t])
+    unseen = getattr(m, 'unseen', {})
+    usage = Counter(e[0] for bg in layers for y, row in enumerate(maps[bg]) for x, t in enumerate(row)
+                    if (x, y) not in unseen.get(bg, ()) for e in cells[bg][t])
     return dict(m=m, layers=layers, groups=groups, tag=tag, dith=dith, refs=refs, cells=cells, maps=maps,
                 orig1=orig1, pending=pending, steam=steam, under=under, glow=glow, backdrop=backdrop,
                 fire=fire, fire_cells=fire_cells, flat=flat, usage=usage)
@@ -987,6 +1136,25 @@ def emit(state, pals, defer_cram=False):
         if tile_error(cnt, pal_sets[pi], distance):
             approximated.add(tuple(map(tuple, rows)))
         return pi
+    chest = {}
+    if 0 in cells and 0x13 in cells[0]:
+        src = {}
+        for t in (0x13, 0x12):
+            for (key, _, _), w in zip(cells[0].get(t, ()), m.cell(0, t) if t in cells[0] else ()):
+                if key in refs and not is_anim(key): src[key] = m.tile_pixels(0, w & 0x1fff)
+        if src and not any(v is not None and v & ANIM_TAG for k in src for r in refs[k] for v in r):
+            fits = []
+            for i, p in enumerate(pals):
+                own = [v for v in p if not v & ANIM_TAG]
+                if not own: continue
+                L = cc.cielab(np.array([cc.show(((v >> 1) & 7, (v >> 5) & 7, (v >> 9) & 7)) for v in own], float)) * 100
+                near = {}
+                for c in {c for px in src.values() for r in px for c in r if c}:
+                    e = cie94((cc.cielab(np.asarray(m.rgb(c), float)) * 100)[None], L)
+                    near[c] = (float(e.min()), own[int(e.argmin())])
+                fits.append((sum(near[c][0] for px in src.values() for r in px for c in r if c), i,
+                             {k: (i, [[near[c][1] if c else None for c in r] for r in px]) for k, px in src.items()}))
+            if fits: chest = min(fits, key=lambda f: f[:2])[2]
     def index_px(px, pi):
         near = lambda c: c if c in pal_sets[pi] else min(pals[pi], key=lambda q: distance(c, q))
         return [[PAL_SLOTS[pi][pals[pi].index(near(c))] if c is not None else 0 for c in r] for r in px]
@@ -996,7 +1164,7 @@ def emit(state, pals, defer_cram=False):
         if is_anim(key):
             animated[key] = v
             continue
-        pi = palette_of(v)
+        pi, v = chest[key] if key in chest else (palette_of(v), v)
         idx = index_px(v, pi)
         hit = None
         for fl, fv in flips(idx).items():
@@ -1034,6 +1202,7 @@ def emit(state, pals, defer_cram=False):
             tiles[first + i] = bytes(f0[i * 32:i * 32 + 32])
         anim.append(dict(group=g, first=first, n=len(keys), speed=groups[g]['speed'],
                          seq=groups[g]['seq'], frames=[bytes(f) for f in frames]))
+
     fire_tile, fire_info = len(tiles), {}
     if fire:
         frames = [bytearray() for _ in fire_px[fire[0]]]
@@ -1118,19 +1287,19 @@ def water_motion(state, pals, anim, fmts, tiles):
     for j in range(water['n']):
         tiles[water['first'] + j] = f[32 * j:32 * j + 32]
 def pool_tables(members, tint_only=False):
-
     from colorconv_eval import index_image, stats
     m = members[0][0]
     n = len(m.colors)
-    cnt, adj = np.zeros(n), np.zeros((n, n))
+    cnt, adj, line = np.zeros(n), np.zeros((n, n)), np.zeros((n, n))
     for other, _ in members:
         assert other.colors == m.colors
-        c, a = stats(index_image(other), n)
-        cnt += c; adj += a
+        im = index_image(other)
+        c, a = stats(im, n)
+        cnt += c; adj += a; line += cc.line_pairs(im, [m.rgb(i) for i in range(n)])
     table = {}
     for p0 in range(0, n, 16):
         ix = list(range(p0 + 1, min(n, p0 + 16)))
-        for i, g in zip(ix, cc.convert([m.rgb(i) for i in ix], cnt[ix], adj[np.ix_(ix, ix)])):
+        for i, g in zip(ix, cc.convert([m.rgb(i) for i in ix], cnt[ix], adj[np.ix_(ix, ix)], line[np.ix_(ix, ix)])):
             table[i] = map_word(m, i, cc.md_word(g))
         table[p0] = nearest_md(m.rgb(p0))
     timelines, tags = {}, []
@@ -1144,10 +1313,11 @@ def pool_tables(members, tint_only=False):
         tag.update(event_tags(other.id, len(timelines)))
         tags.append(tag)
     skip = set().union(*tags)
-    dith = dither_pairs([(int(i), m.rgb(i), int(cnt[i]), table[i])
-                         for i in np.argsort(-cnt, kind='stable') if i % 16 and i not in skip], tint_only=tint_only)
+    items = [(int(i), m.rgb(i), int(cnt[i]), table[i]) for i in np.argsort(-cnt, kind='stable') if i % 16 and i not in skip]
+    if not tint_only: return table, dither_pairs(items), tags
+    imgs, rgbs = [index_image(o) for o, _ in members], [m.rgb(i) for i in range(n)]
+    dith = dither_cap(dither_pairs(items, tint_only=True, smooth=smooth_share(imgs, rgbs)), dither_pairs(items, tint_only=True), imgs, rgbs, table)
     return table, dith, tags
-
 NEAR_PX = 2
 NEAR_CDIST = 12
 NEAR_LOG = []
@@ -1225,7 +1395,7 @@ def share_tiles(results, near_px=None):
                  fire_tile=mapping[res['fire_tile']][0] if res['fire'] else len(tiles))
         out.append(r)
     return out
-def reduce_split(refs, usage, dist):
+def reduce_split(refs, usage, dist, stand={}):
     def soft(px):
         cs = [c for r in px for c in r if c is not None]
         return 2 * sum(1 for c in cs if c & EVENT_SOFT) > len(cs)
@@ -1234,7 +1404,7 @@ def reduce_split(refs, usage, dist):
     try:
         for i, part in enumerate(parts):
             PAL_CAP[0] = caps[i]
-            pals.append(reduce_colors(part, 1, usage=usage, dist=dist, refine=True)[0][0] if part else [])
+            pals.append(reduce_colors(part, 1, usage=usage, dist=dist, refine=True, stand=stand)[0][0] if part else [])
     finally:
         PAL_CAP[:] = caps
     return pals, {c: c for px in refs.values() for r in px for c in r if c is not None}, 0
@@ -1253,15 +1423,16 @@ def convert_group(members, k=2, dither=None, tile_budget=None, rule=None, ghosts
             members.append((m, extra))
     table, dith, tags = pool_tables(members, dither == 'tint')
     if distance is pool_distance and not any(tags): distance = cdist
-    def run(use_dither):
+    def run(use_dither, dith=dith):
         states = [prepare(m, (0, 1), True, extra, use_dither, table, dith, tag)
                   for (m, extra), tag in zip(members, tags)]
         flat = {(j, key): px for j, s in enumerate(states) for key, px in s['flat'].items()}
         usage = {(j, key): n for j, s in enumerate(states) for key, n in s['usage'].items()}
+        stand = stand_out([m for m, _ in members], table, dith if use_dither else ())
         if any(m.id in SPLIT_EVENT_MAPS for m, _ in members):
-            pals, remap, _ = reduce_split(flat, usage, distance)
+            pals, remap, _ = reduce_split(flat, usage, distance, stand)
         else:
-            pals, remap, _ = flame_slots([m for m, _ in members], lambda: reduce_colors(flat, k, usage=usage, dist=distance, refine=True))
+            pals, remap, _ = flame_slots([m for m, _ in members], lambda: reduce_colors(flat, k, usage=usage, dist=distance, refine=True, stand=stand))
         required = {c for px in flat.values() for row in px for c in row
                     if c is not None and c & ANIM_TAG and not c & EVENT_SOFT}
         if not required <= set().union(*map(set, pals)):
@@ -1277,14 +1448,18 @@ def convert_group(members, k=2, dither=None, tile_budget=None, rule=None, ghosts
         return out
     plain = run(False)
     if not dither or not dith or any(m.id in MAP_WORDS for m, _ in members): return plain
-    try:
-        trial = run(True)
-    except KeyError:
-        return plain
-    nt, np_ = len(trial[0]['tiles']), len(plain[0]['tiles'])
-    if tile_budget is not None and np_ <= tile_budget < nt: return plain
-    if sum(r['merged'] for r in trial) <= sum(r['merged'] for r in plain) + DITHER_APPROX and nt <= max(np_ * 1.1, np_ + 8)             and (dither != 'tint' or tint_helps([m for m, _ in members[:real]], plain, trial)):
-        return trial
+    have = {table[i] for i in table if i % 16 and i not in dith}
+    dark = {i: pr for i, pr in dith.items() if pr[0] == 0 and (pr[1] == table[i] or pr[1] in have)}
+    for pairs in [dith] + ([dark] if dither == 'tint' and dark and dark != dith else []):
+        try:
+            trial = run(True, pairs)
+        except KeyError:
+            continue
+        nt, np_ = len(trial[0]['tiles']), len(plain[0]['tiles'])
+        if tile_budget is not None and np_ <= tile_budget < nt: continue
+        if sum(r['merged'] for r in trial) <= sum(r['merged'] for r in plain) + max(DITHER_APPROX, SMOOTH_APPROX * np_) and nt <= max(np_ * 1.1, np_ + 8) \
+                and (dither != 'tint' or tint_helps([m for m, _ in members[:real]], plain, trial)):
+            return trial
     return plain
 def render_md(m, res, layers=(0, 1), rgb_of=None):
     import numpy as np

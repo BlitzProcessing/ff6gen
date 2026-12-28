@@ -47,10 +47,10 @@ bool poison_step(void)
         if (!(char_flags[i] & 0x40) || (char_flags[i] & 7) != cur_party) continue;
         Char *c = &chars[i];
         if (!(c->status1 & 0xc2) && (c->relic1 == ID_TINTINABAR || c->relic2 == ID_TINTINABAR))
-            c->hp = min(c->hp + (c->stamina >> 2), c->max_hp);
+            c->hp = min(c->hp + (c->stamina >> 2), char_max(c, FALSE));
         if (!(c->status1 & 0x04)) continue;
         any = TRUE;
-        u16 d = c->max_hp >> 5;
+        u16 d = char_max(c, FALSE) >> 5;
         c->hp = c->hp > d ? c->hp - d : 1;
     }
     return any;
@@ -80,6 +80,13 @@ u8 battle_grp_rng(void)
 {
     if (!++rng_ptr2) rng_add2 += 0x17;
     return rng_tbl[rng_ptr2] + rng_add2;
+}
+
+static u8 field_equip_fx(void);
+u16 charm_rate(u16 rate)
+{
+    const u8 k = field_equip_fx() & 3;
+    return k >= 2 ? 0 : k ? rate >> 1 : rate;
 }
 
 void check_random_battle(void)
@@ -113,7 +120,9 @@ void check_random_battle(void)
     if (!step_done) return;
     step_done = FALSE;
     if (r->map == 0xffff || DBGV(dbg_no_battles)) return;
-    u32 c = (u32)battle_counter + rate_tbl[r->rate & 3];
+    const u16 rate = charm_rate(rate_tbl[r->rate & 3]);
+    if (!rate) return;
+    u32 c = (u32)battle_counter + rate;
     battle_counter = c > 0xff00 ? 0xff00 : c;
     if (battle_rng() >= (battle_counter >> 8)) return;
     battle_counter = 0;
@@ -567,10 +576,12 @@ static u16 anim_done[MAX_ANIM];
 static u8 anim_buf_f[MAX_ANIM], anim_buf_n[MAX_ANIM];
 
 u16 map_tiles_end;
+u16 map_nown;
 
 static void init_anims(void)
 {
     map_tiles_end = md->ntiles;
+    map_nown = md->nown;
     for (u16 i = 0; i < md->nanim; i++) {
         map_tiles_end = max(map_tiles_end, md->anim[i].first + md->anim[i].ntiles);
         anim_counter[i] = 0;
@@ -1702,11 +1713,13 @@ void autosave_due(bool same, u8 next_song, u16 map_id)
 {
     if (!autosave_req) return;
     autosave_req = FALSE;
+    bool timer_on = FALSE;
+    for (u16 i = 0; i < 4; i++) if (field_timer[i].n || field_timer[i].ev) timer_on = TRUE;
     bool song_new = (next_song && sound_song_changes(next_song)) || (song_cur && song_cur != autosave_song);
     u8 why = (same ? 1 : 0) | ((cfg_menu & CFG_AUTOSAVE_OFF) ? 2 : 0)
         | (steps_taken - autosave_steps < AUTOSAVE_STEPS ? 4 : 0) | (!song_new ? 8 : 0)
         | (event_running() && !event_startup_pending() ? 16 : 0) | (user_control_off ? 32 : 0)
-        | (dlg_state != DLG_CLOSED || party_slot[0] == OBJ_NONE ? 64 : 0) | (!autosave_map_ok(map_id) ? 128 : 0);
+        | (dlg_state != DLG_CLOSED || party_slot[0] == OBJ_NONE ? 64 : 0) | (!autosave_map_ok(map_id) || timer_on ? 128 : 0);
     extern volatile u8 dbg_autosave_why;
     if (DBG) dbg_autosave_why = why;
     if (why) return;
@@ -1718,9 +1731,8 @@ void autosave_due(bool same, u8 next_song, u16 map_id)
 
 bool autosave_map_ok(u16 id)
 {
-    static const u16 no_autosave[] = { DEMO_END_MAP };
-    for (u16 i = 0; i < sizeof(no_autosave) / sizeof(no_autosave[0]); i++) if (no_autosave[i] == id) return FALSE;
-    return TRUE;
+    if ((id >= 0x84 && id <= 0x99) || (id >= 0x106 && id <= 0x112)) return FALSE;
+    return id != DEMO_END_MAP;
 }
 
 void field_init(void)

@@ -92,21 +92,23 @@ def vib_pms(nm, vib):
     depth = vib[2] & 0x3f
     return min(LFO_PMS[nm], VIB_CAP, 1 if depth < 8 else 2 if depth < 20 else 3 if depth < 36 else 4)
 GM_PROGRAM = {'CELLO': 42, 'GUITAR_STEEL': 25, 'SHAKUHACHI': 77,
-              'BAGPIPES': 84,
+              'BAGPIPES': 109,
+              'XYLOPHONE': 13,
               'PIANO': 0, 'MUSIC_BOX': 10, 'BELL': 14, 'ROCK_ORGAN': 18, 'PIPE_ORGAN': 19, 'GUITAR_NYLON': 24,
               'GUITAR_DIST': 29, 'BASS_FINGER': 33, 'BASS_PICK': 34, 'CONTRABASS': 43, 'PIZZ_BASS': 32,
-              'HARP': 46, 'STRINGS': 48, 'VOICE_ALTO': 52, 'VOICE_TENOR': 53, 'VOICE_SYNTH': 54,
+              'HARP': 46, 'STRINGS': 128 + 49, 'VOICE_ALTO': 52, 'VOICE_TENOR': 53, 'VOICE_SYNTH': 54,
               'TRUMPET': 56, 'TUBA': 58, 'FRENCH_HORN': 60, 'OBOE': 68, 'FLUTE': 73, 'BANJO': 105,
-              'MANDOLIN': 25, 'PIZZ_STRINGS': 45, 'PAN_FLUTE': 75,
+              'MANDOLIN': 3 * 128 + 25, 'PIZZ_STRINGS': 45, 'PAN_FLUTE': 75,
+
               'TOWN_1': 73, 'TOWN_2': 71, 'WHISTLE': 78, 'JEWS_HARP': 106,
 
               'WAVE_0': 81, 'WAVE_1': 81, 'WAVE_2': 87, 'WAVE_3': 79}
-
 GM_GAIN = {
+           'BAGPIPES': 9, 'XYLOPHONE': 1,
            'CELLO': 4, 'GUITAR_STEEL': -14,
            'BANJO': -8, 'BASS_FINGER': -7, 'BASS_FINGER@34': -6, 'BASS_PICK': 4, 'BASS_PICK@38': 0, 'BELL': -9,
-           'CONTRABASS': -11, 'FLUTE': 1, 'FRENCH_HORN': -2, 'FRENCH_HORN@57': -3, 'GUITAR_DIST': -4,
-           'GUITAR_DIST@30': -3, 'GUITAR_NYLON': -4, 'HARP': 3, 'JEWS_HARP': -5, 'MANDOLIN': -7, 'MANDOLIN@105': -9,
+           'CONTRABASS': -11, 'FLUTE': 1, 'FRENCH_HORN': -1, 'FRENCH_HORN@57': -3, 'GUITAR_DIST': -4,
+           'GUITAR_DIST@30': -3, 'GUITAR_NYLON': -4, 'HARP': 3, 'JEWS_HARP': -5, 'MANDOLIN': -2, 'MANDOLIN@105': -9,
            'MUSIC_BOX': -13, 'OBOE': 7, 'PAN_FLUTE': -2, 'PIANO': -4, 'PIANO@2': -2, 'PIPE_ORGAN': 6,
            'PIZZ_BASS': -11, 'PIZZ_STRINGS': -8, 'ROCK_ORGAN': 1, 'ROCK_ORGAN@17': 7, 'STRINGS': 2,
            'STRINGS@49': 0, 'TOWN_1': 1, 'TOWN_1@72': 3, 'TOWN_2': 4, 'TRUMPET': -4, 'TUBA': 5, 'VOICE_ALTO': 1,
@@ -171,6 +173,9 @@ if FM_BANK != 'none' and os.path.exists(FM_BANK):
         if _nm == 'STRINGS':
             _a, _f, _o = PATCHES[_nm]
             PATCHES[_nm] = (_a, _f, [(0,) + op[1:] if k in CARRIERS[_a] else op for k, op in enumerate(_o)])
+        if _nm == 'FRENCH_HORN':
+            _a, _f, _o = PATCHES[_nm]
+            PATCHES[_nm] = (_a, _f, [(op[0], 2) + op[2:] if k == 2 else op for k, op in enumerate(_o)])
         if _nm == 'PAN_FLUTE':
             _a, _f, _o = PATCHES[_nm]
             PATCHES[_nm] = (_a, min(_f, 5), [op[:2] + (min(127, op[2] + (8 if k == 0 else 10)),) + op[3:] if k < 2 else op
@@ -185,6 +190,8 @@ if FM_BANK != 'none' and os.path.exists(FM_BANK):
             _dm, _df = SONG_PATCH_TWEAK[_syn]
             _fb = min(7, _fb + _df)
             _ops = [op if k in CARRIERS[_alg] else op[:2] + (max(0, op[2] - _dm),) + op[3:] for k, op in enumerate(_ops)]
+        if _syn == 'FRENCH_HORN@57':
+            _ops = [(op[0], 2) + op[2:] if k == 2 else op for k, op in enumerate(_ops)]
         _g = GM_GAIN.get(_syn, GM_GAIN.get(_nm, 0))
         PATCHES[_syn] = (_alg, _fb, [op if k not in CARRIERS[_alg] else op[:2] + (min(127, max(0, op[2] - _g)),) + op[3:]
                                      for k, op in enumerate(_ops)])
@@ -319,19 +326,30 @@ def high_share(x):
     X = np.abs(np.fft.rfft(x)) ** 2
     f = np.fft.rfftfreq(len(x), 1 / PCM_RATE)
     return X[f > HALF_RATE_TOP].sum() / max(X.sum(), 1e-9)
+BUZZ_OVER, BUZZ_GAIN, BUZZ_MAX = 3.0, 3.0, 1536
+def halved(x):
+    return np.convolve(x, [0.25, 0.5, 0.25], 'same')[::2]
+
+def buzzes(x):
+    import adpcmfx
+    x = np.asarray(x, float)
+    h = halved(x)
+    pk = np.abs(x).max() if len(x) else 0
+    if not pk or len(h) > BUZZ_MAX: return False
+    dac = lambda y: adpcmfx.treble(np.repeat(np.round(y / pk * 100), 4), 4 * PCM_RATE)
+    held, full = dac(np.repeat(h, 2)), dac(x)
+    return held - adpcmfx.treble(x, PCM_RATE) > BUZZ_OVER and held - full >= BUZZ_GAIN
 def mix_rate(m):
     m = np.asarray(m, float)
-    if len(m) and high_share(m) < HALF_RATE_SHARE:
-        return np.convolve(m, [0.25, 0.5, 0.25], 'same')[::2], True
+    if len(m) and high_share(m) < HALF_RATE_SHARE and not buzzes(m):
+        return halved(m), True
     return m, False
-
 PCM_VEL_LEVELS = (25, 90, 127)
-
 PCM_SHIFT = {}
 SONG_PCM_SOFT = 0.75
+
 PCM_DRUMS = {'KICK_DRUM', 'SNARE_ACOUSTIC', 'SNARE_ELECTRIC', 'HIHAT_CLOSED', 'HIHAT_OPEN', 'CRASH_CYMBAL', 'BONGO',
              'WOOD_BLOCK', 'COWBELL', 'RIMSHOT', 'FINGER_SNAP', 'SHAKER', 'SLEIGH_BELLS', 'RATCHET'}
-
 SONG_PCM_BORROW = {}
 PCM_HEADROOM = 0.75
 
@@ -1826,6 +1844,7 @@ def psg_voice_pick(fm_notes, chans, inst, at, name, alloc, nfm):
             by.setdefault((ci + 1, _base(inst[n.prog])), []).append(n)
     return got, ', '.join('ch%d %s %d notes' % (c, nm, len(v)) for (c, nm), v in sorted(by.items())) or \
         'none (%d candidate notes, FM not full)' % len(cand)
+PSG_WHOLE = {'gau': {'HARP'}} if os.environ.get('PSG_WHOLE', '1') != '0' else {}
 ORPHAN = os.environ.get('ORPHAN', '1') != '0'
 ORPHAN_SONGS = {'aria_di_mezzo_caraterre', 'blackjack', 'wedding_waltz_1', 'setzer', 'save_them', 'grand_finale_2',
                 'overture_1', 'overture_2', 'overture_3', 'wedding_waltz_2', 'wedding_waltz_3', 'wedding_waltz_4',
@@ -2209,7 +2228,7 @@ def _render(name):
                 if ik not in index:
                     drum = nm in PCM_DRUMS and name not in ONE_PCM_SONGS and not pitched
                     def make(vol):
-                        pcm = sample_pcm(nm, ik[1])[:int(PCM_RATE * frames / 60)]
+                        pcm = sample_pcm(nm, ik[1] + (VOICE_D if pitched and nm not in PCM_VOICE else 0))[:int(PCM_RATE * frames / 60)]
                         lvl = pcm_level(nm)
                         if drum:
                             L = SONG_PCM_SOFT
@@ -2221,9 +2240,9 @@ def _render(name):
                             pcm[len(pcm) - fade:] *= np.linspace(1, 0, fade)
                         if nm not in PCM_VOICE:
                             pcm = tail_cut(pcm)
-                        half = name not in ONE_PCM_SONGS and (nm not in PCM_VOICE or pitched) and (pitched or high_share(pcm) < HALF_RATE_SHARE)
+                        half = name not in ONE_PCM_SONGS and (nm not in PCM_VOICE or pitched) and (pitched or high_share(pcm) < HALF_RATE_SHARE and not buzzes(pcm))
                         if half:
-                            pcm = np.convolve(pcm, [0.25, 0.5, 0.25], 'same')[::2]
+                            pcm = halved(pcm)
                         return pcm, half
                     pcm, half = make(vol)
                     if not pitched and nm in PCM_CHANNEL and half and vol in PCM_SHIFT:
@@ -2245,8 +2264,8 @@ def _render(name):
                     _meta(len(samples) - 1, kind='pitched' if pitched else 'drum' if drum else 'other', inst=nm, key=ik[1], level=vol, frames=frames, half=bool(half), pitched=bool(pitched), borrow=(bor[0] if bor else None))
                 n_cmds = len(tl.cmds)
                 tl.t = at(n.tick)
-                step = round(256 * 2 ** ((n.key - ik[1] - (VOICE_D if nm in PCM_VOICE else 0)) / 12)) if pitched else 256
-                if step < 256:
+                step = round(256 * 2 ** ((n.key - ik[1] - VOICE_D) / 12)) if pitched else 256
+                if step < 255:
                     blocks = -(-pitch_len[index[ik]] * 256 // (32 * step))
                     tl.put('pcm', 4, index[ik], step, pitch_len_arg(blocks, False))
                 elif PSG_NOISE_ON and _base(nm) in PSG_NOISE_DRUMS.get(name, ()):
@@ -2386,6 +2405,10 @@ def _render(name):
                         vprint('PSG benefit: %.1f-%.1f s (%d notes) saves no FM notes: back on FM' % (
                             at(_r[0].tick) / RATE, at(_r[-1].tick + _r[-1].dur) / RATE, len(_r)))
                         psg_ids, _have = _rest, _l
+            if name in PSG_WHOLE:
+                _w = {id(n) for _, n in fm_notes if _base(inst[n.prog]) in PSG_WHOLE[name]}
+                if _lost(_w) < _lost(psg_ids):
+                    psg_ids, why = _w, '%s throughout, %d notes' % ('/'.join(sorted(PSG_WHOLE[name])), len(_w))
             psg_line = bool(psg_ids)
             if psg_ids and name in PSG_STRINGS:
                 psg_ids, psg_chord = psg_pair(fm_notes, inst, at, psg_ids)
@@ -2831,6 +2854,14 @@ def pcm_hits(tl, samples):
             continue
         out += [dict(k=k, ix=ix, g=pcm_group(m), amp=pk * i[1] / i[2], peak=pk) for k, i in zip(ks, info)]
     return out
+def pitch_plain(tl, samples, own):
+    n = 0
+    for k, (t, q, c) in enumerate(tl.cmds):
+        if c[0] == 'pcm' and len(c) == 3 and c[1] & 7 == 4 and c[2] in own:
+            blocks = -(-(len(samples[c[2]]) - PITCH_PAD) * 256 // (32 * 255))
+            tl.cmds[k] = (t, q, c + (255, pitch_len_arg(blocks, False)))
+            n += 1
+    return n
 def pcm_references(songs):
     best = {}
     for samples, hits in songs:

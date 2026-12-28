@@ -1,4 +1,4 @@
-# FF6GEN demo V0.23
+# FF6GEN demo V0.24
 
 An unofficial fan port of Final Fantasy VI (Final Fantasy III in the US) to the Sega Genesis / Mega Drive. This is a
 demo of the game's first hour: from power-on through the Narshe opening, the mines and Figaro Castle, the escape
@@ -33,12 +33,12 @@ Git is not needed.
 2. Put your ROM (`.sfc` or `.smc`) in that folder.
 3. Double-click `setup.bat`.
 
-When it finishes, the ROM is **`ff6gen_demo_v023.bin`** in the same folder. If something fails, setup says what
+When it finishes, the ROM is **`ff6gen_demo_v024.bin`** in the same folder. If something fails, setup says what
 went wrong in plain words, and running it again picks up where it stopped. Its full log is `out\setup.log`.
 
 ## Playing
 
-Open `ff6gen_demo_v023.bin` in a Genesis emulator such as Genesis Plus GX (RetroArch) or BlastEm, or copy it to a
+Open `ff6gen_demo_v024.bin` in a Genesis emulator such as Genesis Plus GX (RetroArch) or BlastEm, or copy it to a
 flash cart for a real console. The game saves to the cartridge's save memory, as the SNES game does.
 
 **Controls:** C talks and confirms, B cancels, A opens the menu. To run, turn on **Dash** in the menu's Config
@@ -49,12 +49,12 @@ flash cart for a real console. The game saves to the cartridge's save memory, as
 If you own FINAL FANTASY VI Pixel Remaster on Steam, setup can also make its soundtrack into CD audio, for a MegaSD or
 an emulator with MD+ support. Nothing from the Remaster is included; setup reads your own install.
 
-With MD+ chosen, `ff6gen_demo_v023.cue` and its WAV tracks are put next to `ff6gen_demo_v023.bin`. Keep them together:
+With MD+ chosen, `ff6gen_demo_v024.cue` and its WAV tracks are put next to `ff6gen_demo_v024.bin`. Keep them together:
 that one ROM plays the CD music with the tracks beside it and the Genesis FM music without them.
 
 In Genesis Plus GX (RetroArch):
 
-1. Load `ff6gen_demo_v023.bin` (not the `.cue`).
+1. Load `ff6gen_demo_v024.bin` (not the `.cue`).
 2. Set **Core Options > System > System Add-on** to **MegaSD** (the default, "auto", ignores the tracks).
 3. Choose **Save Game Options**, then load the ROM again.
 

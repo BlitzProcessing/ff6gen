@@ -62,9 +62,19 @@ MAGITEK_MAPS = content.MAGITEK
 RIDING_END = 0x16a0
 RIDE_FIRST = 171
 import esper_ice
+import lamp
 import numpy as _npy
-from convert import FIRE_ADD_MAPS, BG3_AS_SPRITE, LIGHT_OVER, MAP_WORDS, PAL_SLOTS, ANIM_TAG
+import settings
+import convert as _cv
+if settings.changed('field_dither_strength') or settings.changed('field_dither_limit'):
+    _s, _n = settings.get('field_dither_strength'), settings.get('field_dither_limit')
+    LEFT_FIX['settings.json'] = (_s, _n)
+    if _s and _n:
+        _cv.SMOOTH_DL, _cv.DARK_DL, _cv.DITHER_TILES = float(_s), _s * _cv.DARK_DL / _cv.SMOOTH_DL, _n / 100
+    else: _cv.DITHER_TINT, _cv.SMOOTH_ERR, _cv.DARK_ERR = 0, 1e9, 1e9
+from convert import FIRE_ADD_MAPS, BG3_AS_SPRITE, LAMP_MAPS, LIGHT_OVER, MAP_WORDS, PAL_SLOTS, ANIM_TAG
 from colorconv import cielab, nearest, show, md_word, cie94_sq
+
 EVENT_SHEET_PAL = {('gate_1', 7): 14, ('gate_2', 7): 14, ('gate_3', 7): 14}
 EVENT_LOADED_PAL = {'rock': 19, 'gate_1': 14, 'gate_2': 14, 'gate_3': 14}
 BAKED = {}
@@ -78,29 +88,9 @@ def special_look(spr, g, pi, mid):
     return rgb_of(spr, g, pi), {i: n for i, n in sprite_pals.sheet_usage(spr, g).items() if i}
 def pal_pools(res, fpals):
     out = {gp: [(PAL_SLOTS[gp][j], w) for j, w in enumerate(res['pals'][gp]) if not w & ANIM_TAG] for gp in (0, 1) if gp < len(res['pals'])}
-    out.update({gp: list(enumerate(fpals[gp], 1)) for gp in (2, 3)})
+    import sprite_pals
+    out.update({gp: list(enumerate(sprite_pals.FIELD_SHOWN[gp], 1)) for gp in (2, 3)})
     return {gp: v for gp, v in out.items() if v}
-def armour_over(spr, rep7, local, look, use, pools, fpals):
-    gp0, m0 = look
-    shown = [m0[rep7[l]] for l in local]
-    f6 = [_npy.asarray(v, float) for v in spr.pal_rgb(7)]
-    rgbw = lambda w: show(((w >> 1) & 7, (w >> 5) & 7, (w >> 9) & 7))
-    e0 = {i: float(cie94_sq(f6[i], _npy.array([rgbw(fpals[gp0][shown[i] - 1])], float))[0]) ** .5 for i in use}
-    orows = []
-    for mid, pool in pools.items():
-        got = {}
-        for gp, ent in pool.items():
-            if gp > 1: continue
-            d = {i: cie94_sq(f6[i], _npy.array([rgbw(w) for _, w in ent], float)) ** .5 for i in use}
-            m = [ent[int(d[i].argmin())][0] if i in d and d[i].min() <= e0[i] / 2 else 0 for i in range(16)]
-            got[gp] = (sum(n * (float(d[i].min()) if m[i] else e0[i]) for i, n in use.items()) / sum(use.values()), m)
-        if not got: continue
-        gp = min(got, key=lambda g: (got[g][0], g))
-        vprint('the armour\'s second layer, map 0x%03x: PAL%d, FF6 colours %s, error %.1f -> %.1f' % (mid, gp,
-               ' '.join(str(i) for i in range(16) if got[gp][1][i]),
-               sum(n * e0[i] for i, n in use.items()) / sum(use.values()), got[gp][0]))
-        if any(got[gp][1]): orows.append('    { 0xFF, 7, %d, { %s }, 0x%03X },' % (gp, nibbles(got[gp][1]), mid))
-    return 'const FieldLook magitek_over[%d] = {\n%s\n};\n' % (len(orows) + 1, '\n'.join(orows + ['    { 0 },']))
 def rgb_of(spr, g, pi):
     return spr.pal_rgb(EVENT_SHEET_PAL.get((g, pi), pi))
 def sprite_gfx_names(disasm):
@@ -119,6 +109,7 @@ def special_tiles(rom, mid):
         cells.setdefault(r[0] & 0x7f, n)
     return sum(cells.values())
 def sheet_raw(disasm, gfx_names, gid, riding=False):
+
     root = os.path.join(disasm, 'assets/gfx/map_sprite_gfx')
     raw = open(os.path.join(root, gfx_names[gid] + '.4bpp'), 'rb').read()
     if riding and len(raw) < RIDING_END:
@@ -147,7 +138,6 @@ def share_sets(sheets):
             if good[g][k]: out[g] = sets[k]; left.discard(g)
     return out
 NPC_PACK_MIN = 128, 1024
-
 def pack_sheet(t, colours):
     tiles = [t[j:j + 32] for j in range(0, len(t), 32)]
     local = {0: 0, **{v: k + 1 for k, v in enumerate(colours)}}
@@ -163,11 +153,12 @@ def pack_sheet(t, colours):
             p = [local[b >> 4] << 3 | local[b & 15] for b in x[r:r + 4]]
             out += bytes((p[0] | (p[3] & 3) << 6, p[1] | (p[3] >> 2 & 3) << 6, p[2] | (p[3] >> 4) << 6))
     return bytes(out) + b''.join(big), len(small)
+
 def sheet_usage(spr, gfx, frames):
     return spr.usage(gfx, frames)
+
 _pd = {}
 def pdist(a, b):
-
     k = (a, b)
     if k not in _pd:
         rgb = lambda w: tuple(round(((w >> (1 + 4 * c)) & 7) * 255 / 7) for c in range(3))
@@ -186,7 +177,6 @@ def labdist(a, b):
     return _ok[k]
 GRID = [(r << 1) | (g << 5) | (b << 9) for r in range(8) for g in range(8) for b in range(8)]
 def spare_entries(res, black, white):
-
     used = list(res['pal_used']) + [0] * (2 - len(res['pal_used']))
     best = 0
     free = 15 - used[best]
@@ -195,7 +185,6 @@ def spare_entries(res, black, white):
     first = 1 + used[best]
     n = min(free, 5)
     def near(c):
-
         cols = [(labdist(c, res['cram'][best * 16 + j]), j) for j in range(1, first)
                 if not res['pals'][best][j - 1] & ANIM_TAG] if best < len(res['pal_used']) else []
         return min(cols)[1] if cols else 0
@@ -297,15 +286,14 @@ def _trial_disk(black, white):
         with open(path + '.tmp', 'wb') as f: pickle.dump(put, f, pickle.HIGHEST_PROTOCOL)
         os.replace(path + '.tmp', path)
     return disk
-
 def convert_pools(records, black, white, workers=None):
     import convert as cv
     from itertools import combinations
     groups = {}
     for r in records:
         p = r['m'].prop
-        separate = bool(set(r['maps']) & {120, 121})
 
+        separate = bool(set(r['maps']) & {120, 121})
         part = next((k for k, ids in enumerate(({148, 157}, {343}, {253})) if set(r['maps']) & ids), None)
         groups.setdefault((p.pal, tuple(p.tilesets), r['id'] if separate else None if part is None else 'part%d' % part), []).append(r)
     disk = _trial_disk(black, white)
@@ -415,6 +403,7 @@ typedef struct {
     u16 nfire, fire_tile;
     const u8 *fire;
     const u8 *ff6col;
+    u16 nown;
 } MapData;
 #define AREA_PARENT 0xFFFF
 #define AREA_WORLD 0xFFFE
@@ -469,17 +458,12 @@ static inline const u8 *sheet_at(const SpriteSheet *sh, u16 t, bool *small)
     *small = m < sh->n3;
     return *small ? p + m * 24 : p + m * 32 - sh->n3 * 8;
 }
+
 typedef struct { u8 gfx, pal, gpal; u8 map[8]; u16 area; } FieldLook;
 '''
-
-def premap(raw, local):
-    px = [decode_4bpp_tile(raw[j:j + 32]) for j in range(0, len(raw) - 31, 32)]
-    cnt = Counter(v for tile in px for row in tile for v in row)
-    rep = [0] * 8
-    for l in range(1, 8):
-        cands = [f for f in range(16) if local[f] == l]
-        if cands: rep[l] = max(cands, key=lambda f: (cnt[f], -f))
-    return b''.join(pack_md_tile([[local[v] for v in row] for row in tile]) for tile in px), rep
+def vehicle_tiles(raw, odd={}):
+    return b''.join(pack_md_tile([[odd.get(v, v) if (x + y) & 1 else v for x, v in enumerate(row)] for y, row in enumerate(decode_4bpp_tile(raw[j:j + 32]))])
+                    for j in range(0, len(raw) - 31, 32))
 def overlap_frames(frames):
     W = [tuple(int.from_bytes(f[j:j + 4], 'big') for j in range(0, len(f), 4)) for f in frames]
     def find(hay, nee):
@@ -535,14 +519,13 @@ def overlay_has(baker, c, ov):
         baker.combos[n] = n
     return n
 def sec(text, owner):
-
     a = '__attribute__((aligned(2)))'
     if a in text:
         return text.replace(a, '__attribute__((aligned(2), section(@SEC%d@)))' % owner, 1)
     return text.replace(' = {', ' __attribute__((section(@SEC%d@))) = {' % owner, 1)
+
 ANIM_RAW_MAX, ANIM_PIECE = 8, 32
 ANIM_BUF_TILES = (8192 - 1280) // 32
-
 def anim_pieces(f):
     return [f[j:j + ANIM_PIECE * 32] for j in range(0, len(f), ANIM_PIECE * 32)] if len(f) > ANIM_RAW_MAX * 32 else []
 PAGE_FIRST, PAGE_LAST = 8, 11
@@ -582,7 +565,6 @@ def main(disasm, rom_path, out):
         m = d.load(mid)
         extra = {bg: set().union(*(tr.mods[k][bg] for k, v in map_ds.items() if v == i)) for bg in (0, 1, 2)}
         members = [k for k, v in map_ds.items() if v == i]
-
         cut = visible.mask(m, visible.visible(disasm, rom, m, members))
         if cut:
             for bg, v in cut.items():
@@ -595,11 +577,10 @@ def main(disasm, rom_path, out):
             for bg, x, y, t in LEFT_FIX.get(k, ()):
                 w, h, rows = m.layers[bg]
                 rows = [list(r) for r in rows]; rows[y][x % w] = t; m.layers[bg] = (w, h, rows)
-
         special = max(special_tiles(rom, k) for k in members)
         ice = any(k in BG3_AS_SPRITE for k in members)
         records.append(dict(id=i, m=m, maps=members, extra=extra,
-                            tile_limit=MAP_TILE_BUDGET - special - (esper_ice.ICE_TILES if ice else 0)))
+                            tile_limit=MAP_TILE_BUDGET - special - (esper_ice.ICE_TILES if ice else 0) - (lamp.TILES if LAMP_MAPS & set(members) else 0)))
     import json
     out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'out')
     os.makedirs(out_dir, exist_ok=True)
@@ -828,11 +809,15 @@ def main(disasm, rom_path, out):
                                    for t, d, p in zip(true, sub, pick)]
                     extra555 += [(x := lev[0] | lev[1] << 5 | lev[2] << 10) >> 8, x & 255]
             c.append(A('u8', ff6col, list(res['ff6col']) + [int(exact)] + extra555, 32, '0x%02X'))
+        own_end = max([w & 0x7ff for q2 in res['fmts'].values() for q in q2 for w in q] + [a['first'] + a['n'] - 1 for a in res['anim']] +
+                      ([res['fire_tile'] + 4 * (max(v[4] for v in res['fire']) + 1) - 1] if res['fire'] else [])) + 1
+        if pool_res[k_pool][1]: own_end = len(res['tiles']) + pool_res[k_pool][1] - pool_res[k_pool][2]
+        if CHOCO_KEEP_FREE & {k for k, v in map_ds.items() if v == i}: assert own_end <= MAP_TILE_BUDGET - CHOCO_TILES, (n, own_end)
         c.append(sec('static const MapData %s = {\n    %d, %d, %d, %d, %d, %s_tiles, %s, %s_fmt1, %s_fmt2, %s_map1, %s_map2,\n'
                      '    %d, %d, %d, %d, %s_tileprop, %s_bg1_orig, %d, %s_anim, %d, %s_palanim, %s_hi1, %s_hi2,\n'
-                     '    %d, %d, %s_fire, %s\n};\n' % ((
+                     '    %d, %d, %s_fire, %s, %d\n};\n' % ((
                          n, len(res['tiles']), len(res['cram']) // 16, tileshare.GROUP if k_pool in pool_family else 0, pool_res[k_pool][1], pool_res[k_pool][2], pn, pal_name, n, n, n, n, w1, h1, w2, h2, n, n,
-                         len(tbl), n, len(pa), n, n, n, len(res['fire']), res['fire_tile'] | (0x4000 if fire2 == {True} else 0), n, ff6col)), k_pool))
+                         len(tbl), n, len(pa), n, n, n, len(res['fire']), res['fire_tile'] | (0x4000 if fire2 == {True} else 0), n, ff6col, own_end)), k_pool))
     for at, A_, names, raws, futs in map_packs:
         for k, (nm, raw, f) in enumerate(zip(names, raws, futs)):
             pk = f.result()
@@ -952,19 +937,22 @@ def main(disasm, rom_path, out):
     esper = None
     if 'tritoch' in gfx_names and gfx_names.index('tritoch') in used_gfx:
         scenes = [mid for mid in esper_ice.SCENES if mid in map_ds]
-        for mid in scenes: BAKED['tritoch', mid] = esper_ice.bake(disasm, mid)
-        esper = b''.join(BAKED['tritoch', mid][0] for mid in scenes)
+        iced = {mid: esper_ice.pair(disasm, mid, pal_pools(results[map_ds[mid]], None)) for mid in scenes}
+        for mid in scenes: BAKED['tritoch', mid] = iced[mid][:2]
+        esper = b''.join(iced[mid][0] for mid in scenes)
     import sprite_pals as spal
     party14 = dict(PARTY_SHEETS[:14])
     fl = spal.field_layout(spr, party14)
     fpals = fl['pals']
     from convert import FIRE_WORDS2
-    assert all(fpals[2][j - 1] == w for j, w in FIRE_WORDS2.items()), 'convert.py FIRE_WORDS2'
+    assert all(spal.FIELD_SHOWN[2][j - 1] == w for j, w in FIRE_WORDS2.items()), 'convert.py FIRE_WORDS2'
     group_of = {pi: gp for gp, ff6 in spal.GROUPS.items() for pi in ff6}
     bsets = {}
     for g, pi in PARTY_SHEETS + [('imp', 0)]:
-        use = spal.sheet_usage(spr, g)
-        bsets[g, pi] = spal.battle_set(spr.pal(pi), use, fpals, fit=spal.battle_own(spr.pal_rgb(pi), use))
+        use = spal.sheet_usage(spr, g, spal.BATTLE_HEAD)
+        for i, k in spal.BATTLE_KEEP.get(g, {}).items(): use[i] *= k
+        bsets[g, pi] = spal.battle_set(spr.pal(pi), use, fpals, fit=spal.battle_own(spr.pal_rgb(pi), use, spal.sheet_usage(spr, g, 1)))
+        if g in spal.BATTLE_WHITE: bsets[g, pi] = spal.eye_white(bsets[g, pi], spr.pal(pi), spr.pal_rgb(pi), spal.sheet_usage(spr, g), *spal.BATTLE_WHITE[g])
     field_look = {}
     def look_of(g, pi):
         if (g, pi) not in field_look:
@@ -996,7 +984,6 @@ def main(disasm, rom_path, out):
         if gid not in used_gfx:
             sheet_rows.append('    { 0, 0, { 0 }, 0, 0, 0 },')
             continue
-
         full = sheet_raw(disasm, gfx_names, gid, True)
         keep = len(sheet_raw(disasm, gfx_names, gid)) // 32
         if gid in ext_gfx: keep = min(len(full) // 32, max(keep, sheet_reach.get(gid, 0)))
@@ -1052,7 +1039,6 @@ def main(disasm, rom_path, out):
         for row in decode_4bpp_tile(raw[t * 32:t * 32 + 32]):
             cnt.update(row)
     del cnt[0]
-    own, local = raft_own, raft_local = party_colours(spr, 'raft', 0x0b, cnt)
     veh_looks = [(0xFD, 11, spal.look_map(spr.pal(0x0b), cnt, fpals))]
     cnt = Counter()
     for b in CHOCO_PIECES:
@@ -1060,19 +1046,19 @@ def main(disasm, rom_path, out):
             for row in decode_4bpp_tile(raw[(t + 0x20) * 32:(t + 0x20) * 32 + 32]):
                 cnt.update(row)
     del cnt[0]
-    own, local = party_colours(spr, 'chocobo', 7, cnt)
     choco_use = Counter(cnt)
-    veh_looks.append((0xFE, 7, spal.look_map(spr.pal(7), cnt, fpals)))
-    vehicle_colours = [(own, local)]
+    assert spal.CHOCO_ODD not in cnt
+    veh_looks.append((0xFE, 7, spal.light_dither(spr.pal_rgb(7), spal.look_map(spr.pal(7), cnt, fpals), spal.FIELD_SHOWN,
+                                                spal.CHOCO_MIX, spal.CHOCO_ODD, near=(7,))))
     cnt = Counter()
     for t in range(0x80, 0xd0):
         for row in decode_4bpp_tile(raw[t * 32:t * 32 + 32]):
             cnt.update(row)
     del cnt[0]
-    own, local = party_colours(spr, 'magitek', 7, cnt)
     magitek_use = Counter(cnt)
-    veh_looks.append((0xFF, 7, spal.armor_look(spr.pal_rgb(7), cnt, fpals)))
-    vehicle_colours.append((own, local))
+    assert spal.ARMOR_ODD not in magitek_use
+    veh_looks.append((0xFF, 7, spal.light_dither(spr.pal_rgb(7), spal.armor_look(spr.pal_rgb(7), cnt, fpals), spal.FIELD_SHOWN,
+                                                spal.ARMOR_MIX, spal.ARMOR_ODD)))
     for gid, g in enumerate(gfx_names):
         if gid in used_gfx:
             for pi in sorted(sheet_pals.get(g, ())): look_of(g, pi)
@@ -1097,28 +1083,40 @@ def main(disasm, rom_path, out):
                 maps_[g] = m
             looks[gp] = (err / max(1, px), maps_)
         best = min(looks, key=lambda q: (looks[q][0], -q))
+        baked = [g for g in shs if (g, mid) in BAKED]
+        if baked: best = iced[mid][2]
         vprint('special sprites, map 0x%03x palette %d (%s): %s -> PAL%d' % (mid, pi, ', '.join(sorted(shs)),
                ' '.join('PAL%d %.1f' % (q, looks[q][0]) for q in sorted(looks)), best))
-        if best < 2:
+        if best < 2 or baked:
             for g in sorted(shs):
                 lrows.insert(0, '    { 0x%02X, %d, %d, { %s }, 0x%03X },' % (gfx_names.index(g), pi, best, nibbles(looks[best][1][g]), mid))
     if esper:
         irows = []
         for mid in scenes:
-            t, gp = esper_ice.ice_sprite(disasm, mid, pal_pools(results[map_ds[mid]], fpals))
+            t, gp = iced[mid][3:]
             c.append(arr('u8', 'esper_ice_%02x' % mid, list(t), 32, '0x%02X'))
             irows.append('{ 0x%02X, %d, esper_ice_%02x }' % (mid, gp, mid))
         c.append('const EsperIce esper_ices[%d] = { %s };\n' % (len(irows), ', '.join(irows)))
+    lamps, lamp_pics = [], {}
+    for mid in sorted(LAMP_MAPS & set(map_ds)):
+        m = d.load(mid)
+        t, gp, pick, e = lamp.sprite(m, {3: spal.FIELD_SHOWN[3]})
+        if t not in lamp_pics:
+            lamp_pics[t] = 'lamp_pic%d' % len(lamp_pics)
+            c.append(arr('u8', lamp_pics[t], list(t), 32, '0x%02X'))
+        at = lamp.centres(m)
+        c.append(arr('s16', 'lamp_at_%02x' % mid, [v for p in at for v in p], 16, '%d'))
+        lamps.append('{ 0x%02X, %d, %d, %s, lamp_at_%02x }' % (mid, gp, len(at), lamp_pics[t], mid))
+        vprint('lamps, map 0x%03x: %d, PAL%d, entries %s, mean error %.1f' % (mid, len(at), gp, pick, e))
+    c.append('const LampMap lamp_maps[%d] = { %s };\n' % (len(lamps) + 1, ', '.join(lamps + ['{ 0xFFFF, 0, 0, 0, 0 }'])))
     lrows += ['    { 0x%02X, %d, %d, { %s } },' % (g, pi, gp, nibbles(m)) for g, pi, (gp, m) in veh_looks]
     c.append('const FieldLook field_looks[%d] = {\n%s\n};\n' % (len(lrows), '\n'.join(lrows)))
-    c.append(armour_over(spr, premap(raw[0x80 * 32:0xd0 * 32], vehicle_colours[-1][1])[1], vehicle_colours[-1][1], veh_looks[-1][2], magitek_use,
-                         {mid: pal_pools(results[map_ds[mid]], fpals) for mid in sorted(MAGITEK_MAPS & set(map_ds))}, fpals))
     prows = []
     for pi in range(len(spr.pal_files)):
         gp, m = spal.look_map(spr.pal(pi), None, fpals)
         prows.append('    { 0xFF, %d, %d, { %s } },' % (pi, gp, nibbles(m)))
     c.append('const FieldLook field_pal_looks[%d] = {\n%s\n};\n' % (len(prows), '\n'.join(prows)))
-    c.append(arr('u16', 'field_spr_pal', [0] + fpals[2] + [0] + fpals[3], 16, '0x%03X', static=False))
+    c.append(arr('u16', 'field_spr_pal', [0] + spal.FIELD_SHOWN[2] + [0] + spal.FIELD_SHOWN[3], 16, '0x%03X', static=False))
     mp = open(os.path.join(disasm, 'src/btlgfx/sprite_data.asm')).read().split('MagitekPal:')[1].split(';')[0]
     magitek_pal = [bgr555_to_rgb(int(v, 16)) for v in re.findall(r'\$([0-9a-f]{4})', mp)]
     assert len(magitek_pal) == 12 and max(magitek_use) < 12
@@ -1128,9 +1126,12 @@ def main(disasm, rom_path, out):
         if g == 0xFE: cols, m16, rep, own = spal.battle_set(spr.pal(7), choco_use, fpals); gid = g
         elif g == 0xFF: cols, m16, rep, own = spal.battle_set(None, magitek_use, fpals, fit=spal.armor_battle(magitek_pal, magitek_use)); gid = g
         else: (cols, m16, rep, own), gid = bsets[g, pi], gfx_names.index(g)
+        src16, use16 = (magitek_pal, magitek_use) if g == 0xFF else (spr.pal_rgb(7), choco_use) if g == 0xFE else (spr.pal_rgb(pi), spal.sheet_usage(spr, g))
         if g == 0xFE:
             assert [m16[v] for v in (1, 6, 7, 11, 12, 13, 15)] == [1, 2, 3, 4, 5, 6, 7], m16
+            m16[spal.CHOCO_ODD] = m16[spal.CHOCO_MIX]
             cols = [0x222, 0x4AC, 0x8CE, 0x246, 0x48E, 0xCEE, 0xC42]
+        if g != 0xFF and g not in spal.BATTLE_WHITE: cols = spal.refit_battle((cols, m16, rep, own), src16, use16)[0]
         brows.append('    { 0x%02X, %d, %d, { %s }, { %s }, { %s } },' % (gid, pi, own, ', '.join('0x%03X' % v for v in cols),
                                                              nibbles(m16), ', '.join(map(str, rep))))
         vprint('battle set %s/%d: %s, outline on %d, skin on %d%s' % (g, pi, ' '.join('%03X' % v for v in cols), m16[1], m16[6],
@@ -1141,20 +1142,17 @@ def main(disasm, rom_path, out):
                                                              for e in sorted(set(fl['maps'][n][1:]))),
                                                              group_of[party14[n]], fl['err'][n]))
     vprint('field looks: %d sheet + palette maps, %d vehicles' % (len(field_look), len(veh_looks)))
-    vehicle_rows, vehicle_stats = [], []
+    vehicle_rows = []
+    def vehicle_sheet(name, tiles, odd={}):
+        c.append(arr('u8', 'vehicle_' + name, list(vehicle_tiles(tiles, odd)), 32, '0x%02X'))
+        return '    { %d, vehicle_%s, { 0 }, 1 },' % (len(tiles) // 32, name)
     for vi, (g, pieces) in enumerate((
             ('chocobo', CHOCO_PIECES), ('magitek', list(range(0x60, 0x70, 2)) +
              list(range(0x80, 0x90, 2)) + list(range(0xa0, 0xb0, 2))))):
         tiles = b''.join(raw[(b + 0x20 + q) * 32:(b + 0x20 + q + 1) * 32]
                          for b in pieces for q in (0, 16, 1, 17))
-        own, local = vehicle_colours[vi]
-        vt, local_ff6 = premap(tiles, local)
-        c.append(arr('u8', 'vehicle_' + g, list(vt), 32, '0x%02X'))
-        vehicle_rows.append('    { %d, vehicle_%s, { %s }, 2 },' % (
-            len(tiles) // 32, g, ', '.join(map(str, local_ff6))))
-        vehicle_stats.append(dict(name=g, before=len(tiles), after=len(vt), local=local, local_ff6=local_ff6))
-        if g == 'magitek':
-            c.append(arr('u8', 'magitek_over_tiles', list(md_tiles(tiles)), 32, '0x%02X', static=False))
+        odd = {spal.ARMOR_MIX: spal.ARMOR_ODD} if g == 'magitek' else {spal.CHOCO_MIX: spal.CHOCO_ODD}
+        vehicle_rows.append(vehicle_sheet(g, tiles, odd))
     def piece(w):
         b, px = (w & 0x1ff) - 0x140, [[0] * 16 for _ in range(16)]
         for qy in (0, 1):
@@ -1197,14 +1195,9 @@ def main(disasm, rom_path, out):
             for cx in range(3):
                 for cy in range(3):
                     wtiles += snes4([row[cx * 8:cx * 8 + 8] for row in f[cy * 8:cy * 8 + 8]])
-    wt, wloc = premap(wtiles, vehicle_stats[0]['local'])
-    c.append(arr('u8', 'vehicle_world_choco', list(wt), 32, '0x%02X'))
-    vehicle_rows.append('    { %d, vehicle_world_choco, { %s }, 2 },' % (len(wtiles) // 32, ', '.join(map(str, wloc))))
+    vehicle_rows.append(vehicle_sheet('world_choco', wtiles))
     rtiles = b''.join(raw[(b + q) * 32:(b + q + 1) * 32] for b in range(0, 16, 2) for q in (0, 16, 1, 17))
-    rt, local_ff6 = premap(rtiles, raft_local)
-    c.append(arr('u8', 'vehicle_raft', list(rt), 32, '0x%02X'))
-    vehicle_rows.append('    { %d, vehicle_raft, { %s }, 2 },' % (len(rtiles) // 32, ', '.join(map(str, local_ff6))))
-    vprint('vehicle raft: %d bytes, 4bpp in its set entries' % len(rt))
+    vehicle_rows.append(vehicle_sheet('raft', rtiles))
     c.append('const SpriteSheet vehicle_sheets[4] = {\n%s\n};\n' % '\n'.join(vehicle_rows))
     c.append(arr('u8', 'init_npc_switches', list(rom.read(0xC0E0A0, 0x80)), 16, '0x%02X', static=False))
     h = [HEADER, '#define GAME_NMAPS %d' % len(maps),
@@ -1241,6 +1234,9 @@ def main(disasm, rom_path, out):
          '',
          '#define ESPER_ICES %d' % len(scenes if esper else ()),
          'extern const EsperIce esper_ices[];',
+         '#define LAMP_TILES %d' % lamp.TILES,
+         'typedef struct { u16 map, pal, n; const u8 *tiles; const s16 *at; } LampMap;',
+         'extern const LampMap lamp_maps[];',
          '#define ESPER_ICE_GFX 0x%02X' % gfx_names.index('tritoch'),
          '',
          '',
@@ -1252,8 +1248,6 @@ def main(disasm, rom_path, out):
          '#define NUM_FIELD_LOOKS %d' % (len(lrows)),
          '#define NUM_FIELD_PAL_LOOKS %d' % (len(prows)),
          'extern const FieldLook field_looks[];',
-         'extern const FieldLook magitek_over[];',
-         'extern const u8 magitek_over_tiles[];',
          'extern const FieldLook field_pal_looks[];',
          'extern const u16 field_spr_pal[32];',
          '',
@@ -1267,6 +1261,7 @@ def main(disasm, rom_path, out):
     pool_dss = {o: [k for k in ds_pool if ds_pool[k] == o] for o in psize}
     pfix, ppk = {o: psize[o] + sum(parr[o].values()) + baker.page_bytes(pool_dss[o]) for o in psize}, {}
     from concurrent.futures import ThreadPoolExecutor
+
     family_blocks = {f: [b for o in sorted(pool_family) if pool_family[o] == f for b in pool_blocks[o]] for f in set(pool_family.values())}
     alone = {o: int(TILES_ALONE * sum(map(len, {tile_blocks[b] for b in (family_blocks[o] if o in family_blocks else pool_blocks[o])})))
              if o in family_blocks or o not in pool_family else 0 for o in pool_blocks}
@@ -1326,7 +1321,7 @@ def main(disasm, rom_path, out):
         res = results[map_ds[mid]]
         lines = {ln: [(j, res['cram'][ln * 16 + j]) for j in range(1, 16) if j - 1 < len(res['pals'][ln])
                       and not res['pals'][ln][j - 1] & ANIM_TAG] for ln in range(len(res['pal_used']))}
-        lines[2] = list(enumerate(fpals[2], 1)); lines[3] = list(enumerate(fpals[3], 1))
+        lines[2] = list(enumerate(spal.FIELD_SHOWN[2], 1)); lines[3] = list(enumerate(spal.FIELD_SHOWN[3], 1))
         rain_word[mid] = rainmod.look(rainmod.targets(d, mid), lines, labdist)
         vprint('rain: map 0x%03x 0x%04X' % (mid, rain_word[mid]))
     tb_at, ap_at, az_at, fmt_at = {}, {}, {}, {}
@@ -1396,7 +1391,7 @@ def main(disasm, rom_path, out):
         vprint('dump ->', os.environ['FF6_DUMP'])
     for maps_, n, lim in OVER_BUDGET:
         print('OVER the map tile budget: maps %s, %d tiles of %d' % (maps_, n, lim))
-    return dict(sheets=sheet_stats, vehicles=vehicle_stats)
+    return dict(sheets=sheet_stats, vehicles=[])
 def map_palette(spr, items):
     import ui
     fixed = [spr.pal(2)[1], spr.pal(2)[2]] + list(ui.ui_colors(spr.disasm).values())

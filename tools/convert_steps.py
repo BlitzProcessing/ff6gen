@@ -35,7 +35,8 @@ def main():
     if len(av) != 2: sys.exit(__doc__)
     todo = steps(*av)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import content
+    import content, settings
+    settings.require()
     for name in content.DEMO_SKIP_STEPS:
         for f in SKIP_FILES[name]:
             p = os.path.join(av[1], f)
@@ -64,7 +65,7 @@ def main():
                 sys.stdout.buffer.write(log.read()); sys.stdout.buffer.flush(); log.close()
                 times.append((time.time() - t0, s[1]))
                 if p.returncode: failed = s[2][0]; print('%s failed (exit %d)' % (failed, p.returncode), flush=True)
-                else: done.add(n)
+                else: done.add(n); settings.mark(av[1], n)
     finally:
         for _, p, _, _ in running.values(): p.kill()
     print('== step times (%.1f s in all)' % (time.time() - t00))
